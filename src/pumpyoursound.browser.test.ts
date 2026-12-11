@@ -394,3 +394,50 @@ describe('PumpYourSound fast pages', () => {
 		}
 	}, 60_000);
 });
+
+describe('PumpYourSound MediaFire fallback', () => {
+	test('reads the Download button in the browser after a 404', async () => {
+		const retyped =
+			'https://www.mediafire.com/file/cftbb966129rei2/TAY+TRAI+CHI.mp3/file';
+		const direct =
+			'https://download2391.mediafire.com/xyz/cftbb966129rei2/TAY+TRAI+CHI.mp3';
+		const browser = await launchAppBrowser({ headless: true, humanize: false });
+		const visited: string[] = [];
+		try {
+			const page = await browser.newPage();
+			await page.setRequestInterception(true);
+			page.on('request', (request) => {
+				const url = request.url();
+				if (request.isNavigationRequest()) visited.push(url);
+				if (url === retyped) {
+					return request.respond({ status: 404, body: 'Not found' });
+				}
+				// The newer page fills the button from data-scrambled-url by script.
+				return request.respond({
+					status: 200,
+					contentType: 'text/html',
+					body: `<a id="downloadButton" href="javascript:void(0)">Download</a>
+<script>setTimeout(() => {
+  document.querySelector('#downloadButton').setAttribute('data-scrambled-url', ${JSON.stringify(Buffer.from(direct).toString('base64'))});
+}, 300);</script>`,
+				});
+			});
+			const downloader = new PumpyoursoundDownloader({
+				comment: 'nice',
+				browserMode: 'headless',
+			});
+			const link = await (
+				downloader as unknown as {
+					readMediafireInBrowser(page: Page, url: string): Promise<string>;
+				}
+			).readMediafireInBrowser(page, retyped);
+			expect(link).toBe(direct);
+			expect(visited).toEqual([
+				retyped,
+				'https://www.mediafire.com/file/cftbb966129rei2',
+			]);
+		} finally {
+			await browser.close();
+		}
+	}, 60_000);
+});

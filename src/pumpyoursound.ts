@@ -119,11 +119,57 @@ export function findFileLinkInText(text: string): string | null {
 	return null;
 }
 
-/** The direct `downloadNNNN.mediafire.com` URL behind a MediaFire file page. */
+const MEDIAFIRE_DIRECT_RE = /https:\/\/download\d*\.mediafire\.com\/[^\s"'<>]+/;
+
+/**
+ * The direct `downloadNNNN.mediafire.com` URL behind a MediaFire file page:
+ * the button's `href`, or its base64 `data-scrambled-url` on newer pages.
+ */
 export function findMediafireDirectUrl(html: string): string | null {
-	return (
-		html.match(/https:\/\/download\d*\.mediafire\.com\/[^\s"'<>]+/)?.[0] ?? null
-	);
+	const plain = html.match(MEDIAFIRE_DIRECT_RE)?.[0];
+	if (plain) return plain;
+	for (const match of html.matchAll(
+		/data-scrambled-url="([A-Za-z0-9+/=]+)"/g,
+	)) {
+		try {
+			const decoded = Buffer.from(match[1] ?? '', 'base64').toString('utf8');
+			const direct = decoded.match(MEDIAFIRE_DIRECT_RE)?.[0];
+			if (direct) return direct;
+		} catch {
+			// not base64
+		}
+	}
+	return null;
+}
+
+/**
+ * The page link as given, then the same file by its key alone. MediaFire
+ * answers 404 when the name part of a link was retyped (`TAY+TRAI…` for
+ * `TAY_TRAI…`), while the key alone redirects to the file's real page.
+ */
+export function mediafirePageCandidates(url: string): string[] {
+	const key = url.match(/mediafire\.com\/(?:file|download)\/([a-z0-9]+)/i)?.[1];
+	const candidates = [url];
+	if (key) {
+		candidates.push(
+			`https://www.mediafire.com/file/${key}`,
+			`https://www.mediafire.com/?${key}`,
+		);
+	}
+	return [...new Set(candidates)];
+}
+
+/** A MediaFire page the plain HTTP fetch could not read; a browser may. */
+export class MediafirePageError extends Error {
+	override name = 'MediafirePageError';
+	constructor(
+		readonly pageUrl: string,
+		reason: string,
+	) {
+		super(
+			`PumpYourSound download link is a MediaFire page without a download link: ${pageUrl} (${reason})`,
+		);
+	}
 }
 
 /** Like the direct downloader, checks every redirect hop against private hosts. */
@@ -179,13 +225,17 @@ export async function resolvePumpyoursoundFileLink(
 			continue;
 		}
 		if (MEDIAFIRE_FILE_RE.test(current)) {
-			const direct = findMediafireDirectUrl(await read(current));
-			if (!direct) {
-				throw new Error(
-					`PumpYourSound download link is a MediaFire page without a download link: ${current}`,
-				);
+			let lastError = '';
+			for (const page of mediafirePageCandidates(current)) {
+				try {
+					const direct = findMediafireDirectUrl(await read(page));
+					if (direct) return direct;
+					lastError = 'no download link on the page';
+				} catch (error) {
+					lastError = error instanceof Error ? error.message : String(error);
+				}
 			}
-			return direct;
+			throw new MediafirePageError(current, lastError);
 		}
 		return current;
 	}
@@ -313,11 +363,19 @@ export class PumpyoursoundDownloader {
 				this.submitAndReadDownloadLink(page),
 			);
 			console.log(`PumpYourSound: download link ${downloadLink}`);
-			const fileUrl = await timer.time('file link', () =>
-				resolvePumpyoursoundFileLink(downloadLink, (link) =>
-					fetchText(link, this.closeController.signal),
-				),
-			);
+			const fileUrl = await timer.time('file link', async () => {
+				try {
+					return await resolvePumpyoursoundFileLink(downloadLink, (link) =>
+						fetchText(link, this.closeController.signal),
+					);
+				} catch (error) {
+					if (!(error instanceof MediafirePageError)) throw error;
+					console.log(
+						`PumpYourSound: ${error.message}; opening it in the browser`,
+					);
+					return this.readMediafireInBrowser(page, error.pageUrl);
+				}
+			});
 			// close() can't reach a downloader that doesn't exist yet.
 			if (this.closeController.signal.aborted)
 				throw new Error('Download cancelled');
@@ -371,6 +429,61 @@ export class PumpyoursoundDownloader {
 			console.log(timer.summary(outcome));
 			await page.close().catch(() => {});
 		}
+	}
+
+	/**
+	 * MediaFire sometimes refuses plain HTTP (bot checks, a retyped file name);
+	 * the gate browser gets its real page and the Download button's link.
+	 */
+	private async readMediafireInBrowser(
+		page: Page,
+		pageUrl: string,
+	): Promise<string> {
+		for (const candidate of mediafirePageCandidates(pageUrl)) {
+			try {
+				const response = await page.goto(candidate, {
+					waitUntil: 'domcontentloaded',
+					timeout: 60_000,
+				});
+				const status = response?.status() ?? 0;
+				if (status >= 400) {
+					console.log(
+						`PumpYourSound: MediaFire page ${candidate} answered ${status}`,
+					);
+					continue;
+				}
+				const handle = await page.waitForFunction(
+					() => {
+						const button = document.querySelector('#downloadButton');
+						const scrambled = button?.getAttribute('data-scrambled-url');
+						let decoded = '';
+						try {
+							decoded = scrambled ? atob(scrambled) : '';
+						} catch {
+							// not base64
+						}
+						const link = [button?.getAttribute('href') ?? '', decoded].find(
+							(value) => /^https:\/\/download\d*\.mediafire\.com\//.test(value),
+						);
+						return link ?? false;
+					},
+					{ timeout: 20_000 },
+				);
+				const direct = await handle.jsonValue();
+				await handle.dispose();
+				if (typeof direct === 'string') {
+					console.log(`PumpYourSound: MediaFire file ${direct}`);
+					return direct;
+				}
+			} catch (error) {
+				console.log(
+					`PumpYourSound: MediaFire page ${candidate} had no download link (${error instanceof Error ? error.message : String(error)})`,
+				);
+			}
+		}
+		throw new Error(
+			`MediaFire did not give a download link for ${pageUrl}. The file may have been deleted; open the link in a browser to check.`,
+		);
 	}
 
 	/**

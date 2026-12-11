@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
 	findFileLinkInText,
 	findMediafireDirectUrl,
+	MediafirePageError,
+	mediafirePageCandidates,
 	PUMPYOURSOUND_BLOCKED_URLS,
 	pumpyoursoundFastPages,
 	pumpyoursoundMarkCompleteSelector,
@@ -110,6 +112,61 @@ describe('resolvePumpyoursoundFileLink', () => {
 				async () => 'Thanks for downloading! https://instagram.com/artist',
 			),
 		).rejects.toThrow('Google Doc without a file link');
+	});
+
+	// Gate 240088: the link in the download form has a retyped name part, and
+	// MediaFire answers it with 404.
+	const retyped =
+		'https://www.mediafire.com/file/cftbb966129rei2/TAY+TRAI+CHI+TRANG+2025+-+HUNG+BEA+x+MC+DIOR+REMIX.mp3/file';
+	const direct =
+		'https://download2391.mediafire.com/xyz/cftbb966129rei2/TAY+TRAI+CHI+TRANG+2025.mp3';
+
+	test('retries a MediaFire page by its key when the full link is a 404', async () => {
+		const asked: string[] = [];
+		const link = await resolvePumpyoursoundFileLink(retyped, async (url) => {
+			asked.push(url);
+			if (url === retyped) throw new Error(`Fetching ${url} failed (404)`);
+			return `<a id="downloadButton" href="${direct}">Download</a>`;
+		});
+		expect(link).toBe(direct);
+		expect(asked).toEqual([
+			retyped,
+			'https://www.mediafire.com/file/cftbb966129rei2',
+		]);
+	});
+
+	test('hands a MediaFire page nobody could read to the browser fallback', async () => {
+		const failure = resolvePumpyoursoundFileLink(retyped, async (url) => {
+			throw new Error(`Fetching ${url} failed (404)`);
+		});
+		await expect(failure).rejects.toBeInstanceOf(MediafirePageError);
+		await expect(failure).rejects.toMatchObject({ pageUrl: retyped });
+		await expect(failure).rejects.toThrow(
+			'(Fetching https://www.mediafire.com/?cftbb966129rei2 failed (404))',
+		);
+	});
+
+	test('lists the MediaFire page, then the key alone', () => {
+		expect(mediafirePageCandidates(retyped)).toEqual([
+			retyped,
+			'https://www.mediafire.com/file/cftbb966129rei2',
+			'https://www.mediafire.com/?cftbb966129rei2',
+		]);
+		expect(
+			mediafirePageCandidates('https://www.mediafire.com/file/cftbb966129rei2'),
+		).toEqual([
+			'https://www.mediafire.com/file/cftbb966129rei2',
+			'https://www.mediafire.com/?cftbb966129rei2',
+		]);
+	});
+
+	test('decodes the scrambled MediaFire button of newer pages', () => {
+		const scrambled = Buffer.from(direct).toString('base64');
+		expect(
+			findMediafireDirectUrl(
+				`<a id="downloadButton" href="javascript:void(0)" data-scrambled-url="${scrambled}">`,
+			),
+		).toBe(direct);
 	});
 
 	test('finds file links in free text', () => {
