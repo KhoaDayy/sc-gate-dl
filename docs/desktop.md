@@ -38,14 +38,18 @@ Queue downloads go to the library folder. It starts as `Music/sc-gate-dl` in you
 | --- | --- |
 | ![Queue with the + menu open](images/desktop-queue.jpg) | ![Playlist tracks as cards to swipe](images/desktop-playlist-cards.jpg) |
 | **Queue.** The + button in the corner opens shortcuts: add links, load a playlist, history, library folder. | **Playlist, Cards view.** Swipe right or press → to add a track, left or ← to skip. |
-| ![History with Copy link](images/desktop-history.jpg) | ![Settings with the format picker, bitrate slider and switches](images/desktop-settings.jpg) |
-| **History.** Copy link puts the track's SoundCloud link on the clipboard. | **Settings.** Drag the format pill, slide the bitrate, flip the switches. These are kept as soon as you change them; a new folder needs Save. |
-| ![Search opened with Ctrl+K](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |
-| **Search.** Ctrl+K from any section opens it and searches in the Download tab. | **Folded sidebar.** The arrow at the top folds it to icons; the app remembers your choice. |
+| ![History while holding to clear](images/desktop-history.jpg) | ![Settings with the format picker, bitrate slider and switches](images/desktop-settings.jpg) |
+| **History.** Filter by status, copy a track's SoundCloud link, or hold *Hold to clear* for a moment to forget every entry. Letting go early cancels. | **Settings.** Drag the format pill, slide the bitrate, flip the switches. These are kept as soon as you change them; a new folder needs Save. |
+| ![Playlist tracks as a list with checkboxes](images/desktop-playlist.jpg) | ![Search opened with Ctrl+K](images/desktop-search.jpg) |
+| **Playlist, List view.** Tick the tracks you want; the count on the button rolls as you go. | **Search.** Ctrl+K from any section opens it and searches in the Download tab. |
+| ![The sidebar folded to icons](images/desktop-collapsed.jpg) | |
+| **Folded sidebar.** The arrow at the top folds it to icons; the app remembers your choice. | |
 
 ## ✨ Motion
 
-The moving parts are rebuilt from [DesignBookmark's Motion Studies](https://designbookmark.com/motion) (MIT), with the same spring stiffness and damping, in the app's colors and font: sidebar collapse, weight wave title, command button, goo menu, springy input, loading to success, copy button, jelly slider, swipe deck, rubber dock, toggle switch and step progress. They share one small spring engine in `webui/src/components/motion/springs.ts`. With *reduce motion* turned on in the system, every spring settles without bouncing.
+The moving parts are rebuilt from [DesignBookmark's Motion Studies](https://designbookmark.com/motion) (MIT), with the same spring stiffness and damping, in the app's colors and font: sidebar collapse, weight wave title, command button, goo menu, springy input, loading to success, copy button, jelly slider, swipe deck, rubber dock, toggle switch, step progress, tab pill, segmented control, checkbox, hold button and odometer. They share one small spring engine in `webui/src/components/motion/springs.ts`. With *reduce motion* turned on in the system, every spring settles without bouncing.
+
+The last five were checked with [reanimate](https://github.com/niazmorshed2007/reanimate): each original and its rebuild were recorded on the same virtual clock and compared frame by frame, until position, overshoot, settle time and stagger matched.
 
 ## 🪟 The window
 

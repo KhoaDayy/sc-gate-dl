@@ -51,3 +51,6 @@ exports
 scripts
 *.mhtml
 data/
+
+# reanimate captures and comparisons
+.reanimate/

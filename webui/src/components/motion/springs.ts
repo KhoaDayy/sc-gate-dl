@@ -84,6 +84,9 @@ export const SPRINGS = {
 	deckReturn: [280, 16],
 	inputCaret: [700, 32],
 	inputMorph: [300, 20],
+	holdRelease: [260, 14],
+	holdMorph: [320, 20],
+	countWidth: [380, 22],
 } as const satisfies Record<string, SpringParams>;
 
 export const TOKENS = {
@@ -93,6 +96,8 @@ export const TOKENS = {
 	gooBlur: 10,
 	sliderBlur: 8,
 	deckThreshold: 110,
+	holdSec: 1.2,
+	holdDoneSec: 1.7,
 } as const;
 
 export interface MotionComponent {
@@ -112,9 +117,16 @@ const timers: Timer[] = [];
 const idle = new WeakSet<MotionComponent>();
 let raf = 0;
 let last = 0;
+/** The last frame's length, used for the first frame after waking. */
+let frameDt = 1 / 60;
+let waking = false;
 
 function loop(now: number) {
-	const dt = Math.min((now - last) / 1000, 1 / 30);
+	// The first frame after waking counts as one whole frame, as it would in an
+	// always-running loop; otherwise everything starts a frame late.
+	const dt = waking ? frameDt : Math.min((now - last) / 1000, 1 / 30);
+	if (!waking && dt > 0) frameDt = dt;
+	waking = false;
 	last = now;
 	for (let i = timers.length - 1; i >= 0; i--) {
 		const timer = timers[i];
@@ -138,7 +150,7 @@ function loop(now: number) {
 
 function start() {
 	if (raf || typeof requestAnimationFrame !== 'function') return;
-	last = performance.now();
+	waking = true;
 	raf = requestAnimationFrame(loop);
 }
 

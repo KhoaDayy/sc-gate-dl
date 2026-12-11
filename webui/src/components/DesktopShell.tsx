@@ -9,6 +9,7 @@ import {
 	ListPlus,
 	RotateCcw,
 	Settings,
+	Trash2,
 	X,
 } from 'lucide-react';
 import {
@@ -16,13 +17,11 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
-	useRef,
 	useState,
 } from 'react';
 import { toast } from 'sonner';
 import App, { EXTERNAL_SEARCH_EVENT } from './App';
 import { resolveApiBase } from './apiBase';
-import { ConfirmDialog } from './ConfirmDialog';
 import {
 	filterHistory,
 	formatFinishedAt,
@@ -47,6 +46,11 @@ import { SubmitButton } from './motion/SubmitButton';
 import { SwipeDeck } from './motion/SwipeDeck';
 import { WeightWave } from './motion/WeightWave';
 import './DesktopShell.css';
+import { HoldButton } from './motion/HoldButton';
+import { Odometer } from './motion/Odometer';
+import { SegmentedControl } from './motion/SegmentedControl';
+import { SpringCheckbox } from './motion/SpringCheckbox';
+import { TabPill } from './motion/TabPill';
 import { ToggleSwitch } from './motion/ToggleSwitch';
 import './motion/motion.css';
 
@@ -301,7 +305,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 								className="nav-count"
 								title={`${activeCount} working, ${needsYouCount} need you`}
 							>
-								{activeCount + needsYouCount}
+								<Odometer value={activeCount + needsYouCount} />
 							</span>
 						) : undefined,
 				}))}
@@ -766,29 +770,23 @@ function PlaylistPanel({
 							</p>
 						</div>
 						<div className="desk-header-actions">
-							<fieldset className="desk-segments">
-								<legend className="visually-hidden">View</legend>
-								<label className="desk-segment">
-									<input
-										type="radio"
-										name="playlist-view"
-										checked={view === 'list'}
-										onChange={() => pickView('list')}
-									/>
-									<LayoutList aria-hidden="true" />
-									List
-								</label>
-								<label className="desk-segment">
-									<input
-										type="radio"
-										name="playlist-view"
-										checked={view === 'cards'}
-										onChange={() => pickView('cards')}
-									/>
-									<Layers aria-hidden="true" />
-									Cards
-								</label>
-							</fieldset>
+							<TabPill
+								label="View"
+								value={view}
+								onChange={pickView}
+								options={[
+									{
+										value: 'list',
+										label: 'List',
+										icon: <LayoutList aria-hidden="true" />,
+									},
+									{
+										value: 'cards',
+										label: 'Cards',
+										icon: <Layers aria-hidden="true" />,
+									},
+								]}
+							/>
 							{view === 'list' && (
 								<button
 									type="button"
@@ -808,6 +806,7 @@ function PlaylistPanel({
 								type="button"
 								className="btn-primary btn-small"
 								disabled={selected.size === 0}
+								aria-label={`Add ${selected.size} to queue`}
 								onClick={() =>
 									void onAdd(
 										playlist.tracks
@@ -816,7 +815,7 @@ function PlaylistPanel({
 									)
 								}
 							>
-								Add {selected.size} to queue
+								Add <Odometer value={selected.size} /> to queue
 							</button>
 						</div>
 					</div>
@@ -851,8 +850,7 @@ function PlaylistPanel({
 						<ol className="desk-list">
 							{playlist.tracks.map((track, index) => (
 								<li key={track.id} className="desk-row desk-row-check">
-									<input
-										type="checkbox"
+									<SpringCheckbox
 										id={`track-${track.id}`}
 										checked={selected.has(track.id)}
 										onChange={() => toggle(track.id)}
@@ -891,6 +889,16 @@ function PlaylistPanel({
 	);
 }
 
+const HISTORY_STATUSES: {
+	value: 'all' | HistoryEntry['status'];
+	label: string;
+}[] = [
+	{ value: 'all', label: 'All' },
+	{ value: 'ready', label: 'Saved' },
+	{ value: 'error', label: 'Failed' },
+	{ value: 'cancelled', label: 'Cancelled' },
+];
+
 function HistoryPanel({
 	onDownloadAgain,
 }: {
@@ -899,7 +907,7 @@ function HistoryPanel({
 	const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
 	const [query, setQuery] = useState('');
 	const [status, setStatus] = useState<'all' | HistoryEntry['status']>('all');
-	const clearDialogRef = useRef<HTMLDialogElement>(null);
+	const [cleared, setCleared] = useState(false);
 
 	const load = useCallback(async () => {
 		try {
@@ -935,25 +943,24 @@ function HistoryPanel({
 
 	return (
 		<section className="desk-panel">
-			<ConfirmDialog
-				ref={clearDialogRef}
-				title="Clear the history?"
-				confirmLabel="Clear history"
-				onConfirm={() => void remove()}
-			>
-				<p>This forgets every entry. Files in the library folder stay.</p>
-			</ConfirmDialog>
 			<PanelHeader title="History">
-				{entries && entries.length > 0 && (
-					<button
-						type="button"
-						className="btn-secondary btn-small"
-						onClick={() => clearDialogRef.current?.showModal()}
+				{((entries && entries.length > 0) || cleared) && (
+					<HoldButton
+						icon={<Trash2 className="hold-ic" aria-hidden="true" />}
+						doneLabel="History cleared"
+						onConfirm={() => {
+							setCleared(true);
+							window.setTimeout(() => setCleared(false), 1800);
+							void remove();
+						}}
 					>
-						Clear history
-					</button>
+						Hold to clear
+					</HoldButton>
 				)}
 			</PanelHeader>
+			<p className="visually-hidden">
+				Clearing forgets every entry. Files in the library folder stay.
+			</p>
 
 			<div className="desk-filters">
 				<label className="visually-hidden" htmlFor="history-search">
@@ -967,28 +974,28 @@ function HistoryPanel({
 					value={query}
 					onChange={(event) => setQuery(event.target.value)}
 				/>
-				<fieldset className="desk-segments">
-					<legend className="visually-hidden">Status</legend>
-					{(
-						[
-							['all', 'All'],
-							['ready', 'Saved'],
-							['error', 'Failed'],
-							['cancelled', 'Cancelled'],
-						] as const
-					).map(([value, label]) => (
-						<label key={value} className="desk-segment">
-							<input
-								type="radio"
-								name="history-status"
-								value={value}
-								checked={status === value}
-								onChange={() => setStatus(value)}
-							/>
-							{label}
-						</label>
-					))}
-				</fieldset>
+				<SegmentedControl
+					label="Status"
+					value={status}
+					onChange={setStatus}
+					options={HISTORY_STATUSES}
+					caption={(value) => {
+						const n = filterHistory(entries ?? [], query, value).length;
+						const noun =
+							value === 'all'
+								? n === 1
+									? 'download'
+									: 'downloads'
+								: (
+										HISTORY_STATUSES.find((o) => o.value === value)?.label ?? ''
+									).toLowerCase();
+						return (
+							<>
+								<b>{n}</b> {noun}
+							</>
+						);
+					}}
+				/>
 			</div>
 
 			{entries === null ? (

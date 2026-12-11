@@ -226,13 +226,6 @@
 	cursor: default;
 }
 
-.desk-row-check input[type="checkbox"] {
-	flex: none;
-	width: 16px;
-	height: 16px;
-	accent-color: var(--accent);
-}
-
 .desk-art {
 	flex: none;
 	width: var(--row-art);
