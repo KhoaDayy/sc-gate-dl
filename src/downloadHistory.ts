@@ -21,6 +21,15 @@ export interface HistoryEntry {
 /** Newest entries kept; older ones are dropped. */
 export const HISTORY_LIMIT = 500;
 
+/** `SC_GATE_DL_KEEP_HISTORY`: on unless set to 0, false, no or off. */
+export function historyEnabledFromEnv(
+	value = process.env.SC_GATE_DL_KEEP_HISTORY,
+): boolean {
+	return !['0', 'false', 'no', 'off'].includes(
+		(value ?? '').trim().toLowerCase(),
+	);
+}
+
 export function historyPathFromEnv(
 	value = process.env.SC_GATE_DL_HISTORY_FILE,
 ): string {

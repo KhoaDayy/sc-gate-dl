@@ -2,14 +2,16 @@ import {
 	Download,
 	FolderOpen,
 	History,
+	Layers,
+	LayoutList,
 	ListMusic,
 	ListOrdered,
+	ListPlus,
 	RotateCcw,
 	Settings,
 	X,
 } from 'lucide-react';
 import {
-	type FormEvent,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -18,7 +20,7 @@ import {
 	useState,
 } from 'react';
 import { toast } from 'sonner';
-import App from './App';
+import App, { EXTERNAL_SEARCH_EVENT } from './App';
 import { resolveApiBase } from './apiBase';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -34,7 +36,19 @@ import {
 	queueGroup,
 	responseError,
 } from './desktopApi';
+import { CommandButton } from './motion/CommandButton';
+import { CopyButton } from './motion/CopyButton';
+import { GooMenu } from './motion/GooMenu';
+import { JellySlider } from './motion/JellySlider';
+import { RubberDock } from './motion/RubberDock';
+import { SidebarNav } from './motion/SidebarNav';
+import { SpringyInput } from './motion/SpringyInput';
+import { SubmitButton } from './motion/SubmitButton';
+import { SwipeDeck } from './motion/SwipeDeck';
+import { WeightWave } from './motion/WeightWave';
 import './DesktopShell.css';
+import { ToggleSwitch } from './motion/ToggleSwitch';
+import './motion/motion.css';
 
 const API_BASE = resolveApiBase(
 	typeof window === 'undefined' ? undefined : window.location,
@@ -52,11 +66,12 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
 ];
 
 const QUEUE_FORMAT_KEY = 'sc-gate-dl-queue-format';
+const NAV_COLLAPSED_KEY = 'sc-gate-dl-nav-collapsed';
 const QUEUE_BROWSER_MODE_KEY = 'sc-gate-dl-queue-browser-mode';
 
 const FORMATS = [
 	{ value: 'mp3-320', label: 'MP3' },
-	{ value: 'm4a-aac', label: 'M4A (AAC)' },
+	{ value: 'm4a-aac', label: 'M4A' },
 	{ value: 'flac', label: 'FLAC' },
 	{ value: 'original', label: 'Original' },
 ] as const;
@@ -123,6 +138,15 @@ function Artwork({ url }: { url: string | null }) {
 	);
 }
 
+function isWebLink(value: string): boolean {
+	try {
+		const url = new URL(value);
+		return url.protocol === 'https:' || url.protocol === 'http:';
+	} catch {
+		return false;
+	}
+}
+
 async function revealInFolder(
 	filename: string | null,
 	libraryDir?: string | null,
@@ -166,6 +190,48 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		() => readStorage(QUEUE_BROWSER_MODE_KEY) ?? 'headless',
 	);
 	const queue = useQueue();
+	const [collapsed, setCollapsed] = useState(() => {
+		const stored = readStorage(NAV_COLLAPSED_KEY);
+		return stored === null ? window.innerWidth < 880 : stored === 'true';
+	});
+
+	const focusSoon = (selector: string) =>
+		setTimeout(
+			() => document.querySelector<HTMLElement>(selector)?.focus(),
+			60,
+		);
+	const gooActions = [
+		{
+			label: 'Add links',
+			icon: <ListPlus />,
+			toast: 'Paste links',
+			run: () => {
+				setTab('queue');
+				focusSoon('#queue-links');
+			},
+		},
+		{
+			label: 'Load a playlist',
+			icon: <ListMusic />,
+			toast: 'Paste a playlist',
+			run: () => {
+				setTab('playlist');
+				focusSoon('.desk-panel .sin-input');
+			},
+		},
+		{
+			label: 'History',
+			icon: <History />,
+			toast: 'History',
+			run: () => setTab('history'),
+		},
+		{
+			label: 'Library folder',
+			icon: <FolderOpen />,
+			toast: 'Folder opened',
+			run: () => void revealInFolder(null),
+		},
+	];
 
 	const settings = {
 		format,
@@ -226,41 +292,55 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 
 	return (
 		<div className="desk">
-			<nav className="desk-nav" aria-label="Sections">
-				<p className="desk-brand">sc-gate-dl</p>
-				<ul className="desk-tabs">
-					{TABS.map((item) => (
-						<li key={item.id}>
-							<button
-								type="button"
-								className="desk-tab"
-								aria-current={tab === item.id ? 'page' : undefined}
-								title={item.label}
-								onClick={() => setTab(item.id)}
+			<SidebarNav
+				items={TABS.map((item) => ({
+					...item,
+					badge:
+						item.id === 'queue' && activeCount + needsYouCount > 0 ? (
+							<span
+								className="nav-count"
+								title={`${activeCount} working, ${needsYouCount} need you`}
 							>
-								{item.icon}
-								<span className="desk-tab-label">{item.label}</span>
-								{item.id === 'queue' && activeCount + needsYouCount > 0 && (
-									<span
-										className="desk-tab-count"
-										title={`${activeCount} working, ${needsYouCount} need you`}
-									>
-										{activeCount + needsYouCount}
-									</span>
-								)}
-							</button>
-						</li>
-					))}
-				</ul>
-				<button
-					type="button"
-					className="desk-tab desk-folder"
-					onClick={() => void revealInFolder(null)}
-				>
-					<FolderOpen />
-					<span className="desk-tab-label">Library folder</span>
-				</button>
-			</nav>
+								{activeCount + needsYouCount}
+							</span>
+						) : undefined,
+				}))}
+				current={tab}
+				onPick={setTab}
+				collapsed={collapsed}
+				onToggle={() => {
+					writeStorage(NAV_COLLAPSED_KEY, collapsed ? 'false' : 'true');
+					setCollapsed(!collapsed);
+				}}
+				brand={<WeightWave text="sc-gate-dl" />}
+				top={
+					<CommandButton
+						label="Search"
+						placeholder="Search SoundCloud or paste a link"
+						compact={collapsed}
+						onSearch={(query) => {
+							setTab('download');
+							// The Download view is mounted; let it render visible first.
+							requestAnimationFrame(() =>
+								window.dispatchEvent(
+									new CustomEvent(EXTERNAL_SEARCH_EVENT, { detail: query }),
+								),
+							);
+						}}
+					/>
+				}
+				footer={
+					<button
+						type="button"
+						className="nav-it"
+						title={collapsed ? 'Library folder' : undefined}
+						onClick={() => void revealInFolder(null)}
+					>
+						<FolderOpen />
+						<span className="nav-lb">Library folder</span>
+					</button>
+				}
+			/>
 
 			{/* The Web UI stays mounted, so a download keeps going on other tabs. */}
 			<div className="desk-download" hidden={tab !== 'download'}>
@@ -297,6 +377,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 					)}
 				</main>
 			)}
+			{tab !== 'download' && <GooMenu actions={gooActions} />}
 		</div>
 	);
 }
@@ -364,8 +445,7 @@ function QueuePanel({
 		return group === 'done' || group === 'failed';
 	});
 
-	const submit = async (event: FormEvent) => {
-		event.preventDefault();
+	const addLinks = async () => {
 		if (!links.length) return;
 		setAdding(true);
 		try {
@@ -386,10 +466,9 @@ function QueuePanel({
 					});
 				}
 			}
-			if (tracks.length) {
-				setText('');
-				await onAdd(tracks);
-			}
+			if (!tracks.length) throw new Error('Nothing to add');
+			setText('');
+			await onAdd(tracks);
 		} finally {
 			setAdding(false);
 		}
@@ -409,7 +488,7 @@ function QueuePanel({
 				)}
 			</PanelHeader>
 
-			<form className="desk-add" onSubmit={submit}>
+			<form className="desk-add" onSubmit={(event) => event.preventDefault()}>
 				<label className="desk-label" htmlFor="queue-links">
 					SoundCloud links
 				</label>
@@ -428,17 +507,17 @@ function QueuePanel({
 						One link per line. Playlist links add every track. Files go to the
 						library folder.
 					</p>
-					<button
-						type="submit"
-						className="btn-primary btn-small"
+					<SubmitButton
+						doneLabel="Added"
 						disabled={!links.length || adding}
+						onRun={addLinks}
 					>
 						{links.length === 0
 							? 'Add to queue'
 							: playlists.length
 								? `Add ${links.length - playlists.length} tracks and ${playlists.length} playlist${playlists.length === 1 ? '' : 's'}`
 								: `Add ${links.length} track${links.length === 1 ? '' : 's'}`}
-					</button>
+					</SubmitButton>
 				</div>
 			</form>
 
@@ -482,7 +561,6 @@ function QueueRow({
 	onHide: () => void;
 }) {
 	const group = queueGroup(item.stage);
-	const [gateUrl, setGateUrl] = useState('');
 	const [pending, setPending] = useState(false);
 
 	const act = async (task: () => Promise<unknown>, failure: string) => {
@@ -503,12 +581,13 @@ function QueueRow({
 			'Could not start the download',
 		);
 
-	const submitGate = (event: FormEvent) => {
-		event.preventDefault();
-		void act(async () => {
-			await postJson(`/api/job/${item.id}/gate`, { gateUrl: gateUrl.trim() });
+	const submitGate = async (gateUrl: string) => {
+		try {
+			await postJson(`/api/job/${item.id}/gate`, { gateUrl });
 			await postJson(`/api/job/${item.id}/start`, { browserMode });
-		}, 'Could not use that gate link');
+		} finally {
+			await onChange();
+		}
 	};
 
 	const needsGate =
@@ -553,26 +632,20 @@ function QueueRow({
 					</div>
 				)}
 				{needsGate && (
-					<form className="desk-gate" onSubmit={submitGate}>
-						<label className="visually-hidden" htmlFor={`gate-${item.id}`}>
-							Gate link for {item.title ?? 'this track'}
-						</label>
-						<input
-							id={`gate-${item.id}`}
-							type="url"
-							className="desk-input"
-							placeholder="Gate link (hypeddit, toneden, …)"
-							value={gateUrl}
-							onChange={(event) => setGateUrl(event.target.value)}
+					<div className="desk-gate">
+						<SpringyInput
+							size="sm"
+							label="Gate link"
+							submitLabel={`Start ${item.title ?? 'this track'} with this gate link`}
+							busyText="Starting"
+							validate={(value) =>
+								isWebLink(value)
+									? null
+									: 'Paste the whole link, starting with https://'
+							}
+							onSubmit={submitGate}
 						/>
-						<button
-							type="submit"
-							className="btn-secondary btn-small"
-							disabled={!gateUrl.trim() || pending}
-						>
-							Start
-						</button>
-					</form>
+					</div>
 				)}
 			</div>
 			<div className="desk-row-actions">
@@ -632,27 +705,27 @@ function PlaylistPanel({
 }: {
 	onAdd: (links: string[]) => Promise<void>;
 }) {
-	const [url, setUrl] = useState('');
-	const [loading, setLoading] = useState(false);
 	const [playlist, setPlaylist] = useState<Playlist | null>(null);
 	const [selected, setSelected] = useState<Set<number>>(() => new Set());
-	const [error, setError] = useState<string | null>(null);
+	const [view, setView] = useState<'list' | 'cards'>('list');
 
-	const load = async (event: FormEvent) => {
-		event.preventDefault();
-		setLoading(true);
-		setError(null);
-		try {
-			const result = await api<Playlist>(
-				`/api/playlist?url=${encodeURIComponent(url.trim())}`,
+	const load = async (url: string) => {
+		const result = await api<Playlist>(
+			`/api/playlist?url=${encodeURIComponent(url)}`,
+		);
+		setPlaylist(result);
+		setSelected(
+			new Set(view === 'cards' ? [] : result.tracks.map((track) => track.id)),
+		);
+	};
+
+	const pickView = (next: 'list' | 'cards') => {
+		setView(next);
+		// Cards start from nothing picked: each right swipe adds one.
+		if (playlist) {
+			setSelected(
+				new Set(next === 'cards' ? [] : playlist.tracks.map((t) => t.id)),
 			);
-			setPlaylist(result);
-			setSelected(new Set(result.tracks.map((track) => track.id)));
-		} catch (loadError) {
-			setPlaylist(null);
-			setError(errorText(loadError));
-		} finally {
-			setLoading(false);
 		}
 	};
 
@@ -669,32 +742,18 @@ function PlaylistPanel({
 	return (
 		<section className="desk-panel">
 			<PanelHeader title="Playlist" />
-			<form className="desk-inline-form" onSubmit={load}>
-				<label className="visually-hidden" htmlFor="playlist-url">
-					Playlist or album link
-				</label>
-				<input
-					id="playlist-url"
-					type="url"
-					className="desk-input"
-					placeholder="https://soundcloud.com/artist/sets/name"
-					value={url}
-					onChange={(event) => setUrl(event.target.value)}
-					required
-				/>
-				<button
-					type="submit"
-					className="btn-secondary btn-small"
-					disabled={loading || !url.trim()}
-				>
-					{loading ? 'Loading' : 'Load tracks'}
-				</button>
-			</form>
-			{error && (
-				<p className="desk-error" role="alert">
-					{error}
-				</p>
-			)}
+			<SpringyInput
+				label="Playlist or album link"
+				submitLabel="Load tracks"
+				busyText="Loading tracks"
+				validate={(value) => {
+					const [link] = parseLinks(value);
+					return link && isPlaylistLink(link)
+						? null
+						: 'Use a playlist or album link: soundcloud.com/artist/sets/name';
+				}}
+				onSubmit={(value) => load(parseLinks(value)[0] ?? value)}
+			/>
 
 			{playlist && (
 				<>
@@ -707,19 +766,44 @@ function PlaylistPanel({
 							</p>
 						</div>
 						<div className="desk-header-actions">
-							<button
-								type="button"
-								className="btn-text"
-								onClick={() =>
-									setSelected(
-										allSelected
-											? new Set()
-											: new Set(playlist.tracks.map((track) => track.id)),
-									)
-								}
-							>
-								{allSelected ? 'Select none' : 'Select all'}
-							</button>
+							<fieldset className="desk-segments">
+								<legend className="visually-hidden">View</legend>
+								<label className="desk-segment">
+									<input
+										type="radio"
+										name="playlist-view"
+										checked={view === 'list'}
+										onChange={() => pickView('list')}
+									/>
+									<LayoutList aria-hidden="true" />
+									List
+								</label>
+								<label className="desk-segment">
+									<input
+										type="radio"
+										name="playlist-view"
+										checked={view === 'cards'}
+										onChange={() => pickView('cards')}
+									/>
+									<Layers aria-hidden="true" />
+									Cards
+								</label>
+							</fieldset>
+							{view === 'list' && (
+								<button
+									type="button"
+									className="btn-text"
+									onClick={() =>
+										setSelected(
+											allSelected
+												? new Set()
+												: new Set(playlist.tracks.map((track) => track.id)),
+										)
+									}
+								>
+									{allSelected ? 'Select none' : 'Select all'}
+								</button>
+							)}
 							<button
 								type="button"
 								className="btn-primary btn-small"
@@ -736,39 +820,71 @@ function PlaylistPanel({
 							</button>
 						</div>
 					</div>
-					<ol className="desk-list">
-						{playlist.tracks.map((track, index) => (
-							<li key={track.id} className="desk-row desk-row-check">
-								<input
-									type="checkbox"
-									id={`track-${track.id}`}
-									checked={selected.has(track.id)}
-									onChange={() => toggle(track.id)}
-								/>
-								<span className="desk-index">{index + 1}</span>
-								<Artwork url={track.artworkUrl} />
-								<label className="desk-row-main" htmlFor={`track-${track.id}`}>
-									<span className="desk-row-title">{track.title}</span>
-									<span className="desk-row-sub">
-										<span>{track.artist}</span>
-										{track.source === 'download' && (
-											<span className="desk-status" data-group="done">
-												Free download
-											</span>
-										)}
-										{track.source === 'none' && (
-											<span className="desk-status" data-group="needs-you">
-												No gate found
-											</span>
-										)}
+					{view === 'cards' ? (
+						<SwipeDeck
+							key={playlist.url}
+							keepLabel="Add"
+							skipLabel="Skip"
+							cards={playlist.tracks.map((track) => ({
+								id: String(track.id),
+								title: track.title,
+								subtitle: track.artist,
+								meta: formatTrackDuration(track.durationMs),
+								tags:
+									track.source === 'download'
+										? ['Free download']
+										: track.source === 'none'
+											? ['No gate found']
+											: ['Gate'],
+								imageUrl: artworkSrc(track.artworkUrl),
+							}))}
+							onDecide={(card, keep) =>
+								setSelected((current) => {
+									const next = new Set(current);
+									if (keep) next.add(Number(card.id));
+									else next.delete(Number(card.id));
+									return next;
+								})
+							}
+						/>
+					) : (
+						<ol className="desk-list">
+							{playlist.tracks.map((track, index) => (
+								<li key={track.id} className="desk-row desk-row-check">
+									<input
+										type="checkbox"
+										id={`track-${track.id}`}
+										checked={selected.has(track.id)}
+										onChange={() => toggle(track.id)}
+									/>
+									<span className="desk-index">{index + 1}</span>
+									<Artwork url={track.artworkUrl} />
+									<label
+										className="desk-row-main"
+										htmlFor={`track-${track.id}`}
+									>
+										<span className="desk-row-title">{track.title}</span>
+										<span className="desk-row-sub">
+											<span>{track.artist}</span>
+											{track.source === 'download' && (
+												<span className="desk-status" data-group="done">
+													Free download
+												</span>
+											)}
+											{track.source === 'none' && (
+												<span className="desk-status" data-group="needs-you">
+													No gate found
+												</span>
+											)}
+										</span>
+									</label>
+									<span className="desk-duration">
+										{formatTrackDuration(track.durationMs)}
 									</span>
-								</label>
-								<span className="desk-duration">
-									{formatTrackDuration(track.durationMs)}
-								</span>
-							</li>
-						))}
-					</ol>
+								</li>
+							))}
+						</ol>
+					)}
 				</>
 			)}
 		</section>
@@ -919,6 +1035,12 @@ function HistoryPanel({
 									{formatFinishedAt(entry.finishedAt)}
 								</span>
 								<div className="desk-row-actions">
+									<CopyButton
+										text={entry.soundcloudUrl}
+										label="Copy link"
+										copiedLabel="Copied"
+										ariaLabel={`Copy the SoundCloud link of ${entry.title ?? 'this track'}`}
+									/>
 									{entry.status === 'ready' && entry.filename ? (
 										<button
 											type="button"
@@ -972,13 +1094,24 @@ function SettingsPanel({
 }) {
 	const [libraryDir, setLibraryDir] = useState('');
 	const [savedDir, setSavedDir] = useState<string | null>(null);
-	const [saving, setSaving] = useState(false);
+	const [bitrate, setBitrate] = useState<number | null>(null);
+	const [keepHistory, setKeepHistory] = useState<boolean | null>(null);
+	const hiddenMode = browserModes.includes('headless')
+		? 'headless'
+		: (browserModes.find((mode) => mode !== 'headed') ?? 'headless');
+	const showSwitch =
+		browserModes.includes('headed') &&
+		browserModes.some((mode) => mode !== 'headed');
 
 	useEffect(() => {
-		api<{ libraryDir: string | null }>('/api/settings')
+		api<{ libraryDir: string | null; bitrate: number; keepHistory: boolean }>(
+			'/api/settings',
+		)
 			.then((settings) => {
+				setKeepHistory(settings.keepHistory);
 				setSavedDir(settings.libraryDir);
 				setLibraryDir(settings.libraryDir ?? '');
+				setBitrate(settings.bitrate);
 			})
 			.catch((error) =>
 				toast.error('Could not load settings', {
@@ -987,9 +1120,7 @@ function SettingsPanel({
 			);
 	}, []);
 
-	const save = async (event: FormEvent) => {
-		event.preventDefault();
-		setSaving(true);
+	const save = async () => {
 		try {
 			const result = await api<{ libraryDir: string }>('/api/settings', {
 				method: 'PUT',
@@ -997,13 +1128,42 @@ function SettingsPanel({
 			});
 			setSavedDir(result.libraryDir);
 			setLibraryDir(result.libraryDir);
-			toast.success('Library folder saved');
 		} catch (error) {
 			toast.error('Could not save the folder', {
 				description: errorText(error),
 			});
-		} finally {
-			setSaving(false);
+			throw error;
+		}
+	};
+
+	const saveKeepHistory = async (on: boolean) => {
+		setKeepHistory(on);
+		try {
+			await api('/api/settings', {
+				method: 'PUT',
+				body: JSON.stringify({ keepHistory: on }),
+			});
+		} catch (error) {
+			setKeepHistory(!on);
+			toast.error('Could not save the history setting', {
+				description: errorText(error),
+			});
+		}
+	};
+
+	const saveBitrate = async (kbps: number) => {
+		const before = bitrate;
+		setBitrate(kbps);
+		try {
+			await api('/api/settings', {
+				method: 'PUT',
+				body: JSON.stringify({ bitrate: kbps }),
+			});
+		} catch (error) {
+			setBitrate(before);
+			toast.error('Could not save the bitrate', {
+				description: errorText(error),
+			});
 		}
 	};
 
@@ -1011,7 +1171,10 @@ function SettingsPanel({
 		<section className="desk-panel desk-settings">
 			<PanelHeader title="Settings" />
 
-			<form className="desk-setting" onSubmit={save}>
+			<form
+				className="desk-setting"
+				onSubmit={(event) => event.preventDefault()}
+			>
 				<h2 className="desk-subtitle">Library folder</h2>
 				<p className="desk-hint">
 					Queue and playlist downloads are saved here. Saved in .env, so the CLI
@@ -1029,13 +1192,13 @@ function SettingsPanel({
 						value={libraryDir}
 						onChange={(event) => setLibraryDir(event.target.value)}
 					/>
-					<button
-						type="submit"
-						className="btn-primary btn-small"
-						disabled={saving || !libraryDir.trim() || libraryDir === savedDir}
+					<SubmitButton
+						doneLabel="Saved"
+						disabled={!libraryDir.trim() || libraryDir === savedDir}
+						onRun={save}
 					>
 						Save
-					</button>
+					</SubmitButton>
 					<button
 						type="button"
 						className="btn-secondary btn-small"
@@ -1046,50 +1209,102 @@ function SettingsPanel({
 				</div>
 			</form>
 
-			<fieldset className="desk-setting">
-				<legend className="desk-subtitle">Queue format</legend>
+			<section className="desk-setting">
+				<h2 className="desk-subtitle" id="queue-format-title">
+					Queue format
+				</h2>
 				<p className="desk-hint">
 					For queue and playlist downloads. The Download tab keeps its own
-					choice.
+					choice. Drag the pill or use the arrow keys.
 				</p>
-				<div className="desk-segments">
-					{FORMATS.map((option) => (
-						<label key={option.value} className="desk-segment">
-							<input
-								type="radio"
-								name="queue-format"
-								value={option.value}
-								checked={format === option.value}
-								onChange={() => setFormat(option.value)}
-							/>
-							{option.label}
-						</label>
-					))}
-				</div>
-			</fieldset>
+				<RubberDock
+					label="Queue format"
+					options={FORMATS.map((f) => ({ value: f.value, label: f.label }))}
+					value={format}
+					onChange={setFormat}
+					itemWidth={92}
+				/>
+			</section>
 
-			{browserModes.length > 1 && (
-				<fieldset className="desk-setting">
-					<legend className="desk-subtitle">Queue browser</legend>
-					<p className="desk-hint">
-						A visible window lets you watch a gate and step in when it needs
-						you.
-					</p>
-					<div className="desk-segments">
-						{browserModes.map((mode) => (
-							<label key={mode} className="desk-segment">
-								<input
-									type="radio"
-									name="queue-browser"
-									value={mode}
-									checked={browserMode === mode}
-									onChange={() => setBrowserMode(mode)}
-								/>
-								{BROWSER_MODE_LABELS[mode] ?? mode}
-							</label>
-						))}
+			<section className="desk-setting">
+				<h2 className="desk-subtitle">MP3 and AAC bitrate</h2>
+				<p className="desk-hint">
+					For lossless sources converted to MP3 or M4A. Lossy sources keep their
+					own bitrate, up to this one. Saved in .env as SC_GATE_DL_BITRATE.
+				</p>
+				{bitrate !== null && (
+					<JellySlider
+						label="MP3 and AAC bitrate"
+						value={bitrate}
+						min={64}
+						max={320}
+						step={32}
+						majors={[64, 128, 192, 256, 320]}
+						onChange={(kbps) => void saveBitrate(kbps)}
+					/>
+				)}
+			</section>
+
+			{showSwitch ? (
+				<section className="desk-setting desk-switch-row">
+					<div className="desk-switch-text">
+						<label className="desk-subtitle" htmlFor="show-browser">
+							Show the browser window
+						</label>
+						<p className="desk-hint">
+							Watch a gate unlock and step in when it needs you. Off runs the
+							queue in the background.
+						</p>
 					</div>
-				</fieldset>
+					<ToggleSwitch
+						id="show-browser"
+						checked={browserMode === 'headed'}
+						onChange={(on) => setBrowserMode(on ? 'headed' : hiddenMode)}
+					/>
+				</section>
+			) : (
+				browserModes.length > 1 && (
+					<fieldset className="desk-setting">
+						<legend className="desk-subtitle">Queue browser</legend>
+						<p className="desk-hint">
+							A visible window lets you watch a gate and step in when it needs
+							you.
+						</p>
+						<div className="desk-segments">
+							{browserModes.map((mode) => (
+								<label key={mode} className="desk-segment">
+									<input
+										type="radio"
+										name="queue-browser"
+										value={mode}
+										checked={browserMode === mode}
+										onChange={() => setBrowserMode(mode)}
+									/>
+									{BROWSER_MODE_LABELS[mode] ?? mode}
+								</label>
+							))}
+						</div>
+					</fieldset>
+				)
+			)}
+
+			{keepHistory !== null && (
+				<section className="desk-setting desk-switch-row">
+					<div className="desk-switch-text">
+						<label className="desk-subtitle" htmlFor="keep-history">
+							Keep download history
+						</label>
+						<p className="desk-hint">
+							Lists every finished download in the History tab. Off stops adding
+							new ones and keeps what is there.
+						</p>
+					</div>
+					<ToggleSwitch
+						id="keep-history"
+						checked={keepHistory}
+						onChange={(on) => void saveKeepHistory(on)}
+					/>
+				</section>
 			)}
 
 			<section className="desk-setting">

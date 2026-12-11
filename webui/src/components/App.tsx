@@ -46,6 +46,7 @@ import {
 	shouldUseEmbeddedLayout,
 } from './deepLink';
 import { GateAttentionMessage } from './GateAttentionMessage';
+import { StepProgress } from './motion/StepProgress';
 import { RecordSleeve } from './RecordSleeve';
 import { RemoteBrowserPanel } from './RemoteBrowserPanel';
 import { REMOTE_POINTER_RELEASE_EVENT } from './remoteBrowser';
@@ -143,6 +144,8 @@ const API_BASE = resolveApiBase(
 );
 const CLEANUP_SOUNDCLOUD_DESCRIPTION =
 	'This unfollows, unlikes, and deletes comments and reposts on the account the gates use.';
+/** A window event whose `detail` is text to search for or a track link to open. */
+export const EXTERNAL_SEARCH_EVENT = 'sc-gate-dl:search';
 const BROWSER_MODE_STORAGE_KEY = 'sc-gate-dl-browser-mode';
 const OUTPUT_FORMAT_STORAGE_KEY = 'sc-gate-dl-output-format';
 const BROWSER_MODE_LABELS: Record<BrowserMode, string> = {
@@ -241,7 +244,8 @@ const OUTPUT_FORMAT_OPTIONS: {
 /** What the user sees as progress: each phase spans one or more steps. */
 const PHASES: { label: string; steps: Step[] }[] = [
 	{ label: 'Find', steps: ['url'] },
-	{ label: 'Unlock', steps: ['gate', 'download'] },
+	{ label: 'Unlock', steps: ['gate'] },
+	{ label: 'Download', steps: ['download'] },
 	{ label: 'Save', steps: ['metadata'] },
 ];
 
@@ -1118,6 +1122,23 @@ export default function App() {
 		}
 	};
 
+	// The desktop app's search button (Ctrl+K) sends its text here.
+	const externalSearch = useRef<(query: string) => void>(() => {});
+	externalSearch.current = (query: string) => {
+		if (step !== 'url' || isLoading) return;
+		setSoundcloudUrl(query);
+		if (isTrackUrlInput(query)) void createJob(query);
+		else void runSearch(query);
+	};
+	useEffect(() => {
+		const onSearch = (event: Event) => {
+			const query = (event as CustomEvent<string>).detail?.trim();
+			if (query) externalSearch.current(query);
+		};
+		window.addEventListener(EXTERNAL_SEARCH_EVENT, onSearch);
+		return () => window.removeEventListener(EXTERNAL_SEARCH_EVENT, onSearch);
+	}, []);
+
 	const loadMoreSearchResults = () => {
 		if (search && search.nextOffset !== null) {
 			void runSearch(search.query, search.nextOffset);
@@ -1690,18 +1711,10 @@ export default function App() {
 					</div>
 				)}
 
-				<ol className="tracklist" aria-label="Progress">
-					{PHASES.map(({ label }, index) => (
-						<li
-							key={label}
-							className={`tracklist-item${index < phaseIndex ? ' is-done' : ''}${index === phaseIndex ? ' is-current' : ''}`}
-							aria-current={index === phaseIndex ? 'step' : undefined}
-						>
-							<span className="tracklist-number">{index + 1}</span>
-							<span className="tracklist-label">{label}</span>
-						</li>
-					))}
-				</ol>
+				<StepProgress
+					steps={PHASES.map(({ label }) => label)}
+					current={phaseIndex}
+				/>
 
 				<GateAttentionMessage
 					attention={

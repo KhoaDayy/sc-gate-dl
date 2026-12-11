@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
 	DownloadHistory,
 	type HistoryEntry,
+	historyEnabledFromEnv,
 	historyPathFromEnv,
 } from './downloadHistory';
 
@@ -93,4 +94,13 @@ test('historyPathFromEnv', () => {
 		join('data', 'download-history.json'),
 	);
 	expect(historyPathFromEnv('  /x/h.json ')).toBe('/x/h.json');
+});
+
+test('historyEnabledFromEnv', () => {
+	expect(historyEnabledFromEnv(undefined)).toBe(true);
+	expect(historyEnabledFromEnv('')).toBe(true);
+	expect(historyEnabledFromEnv('1')).toBe(true);
+	expect(historyEnabledFromEnv('0')).toBe(false);
+	expect(historyEnabledFromEnv(' Off ')).toBe(false);
+	expect(historyEnabledFromEnv('false')).toBe(false);
 });

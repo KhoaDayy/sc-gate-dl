@@ -162,49 +162,6 @@
 	color: var(--type-soft);
 }
 
-/* Steps, set like a track listing */
-.tracklist {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-sm) var(--space-lg);
-	font-size: 0.9375rem;
-	list-style: none;
-}
-
-.tracklist-item {
-	display: flex;
-	align-items: center;
-	gap: var(--space-sm);
-	color: var(--type-soft);
-}
-
-.tracklist-number {
-	display: inline-grid;
-	place-items: center;
-	width: 1.5rem;
-	height: 1.5rem;
-	font-size: 0.8125rem;
-	font-variant-numeric: tabular-nums;
-	border: 1px solid var(--rule);
-	border-radius: 50%;
-}
-
-.tracklist-item.is-done .tracklist-number {
-	color: var(--accent);
-	border-color: var(--accent);
-}
-
-.tracklist-item.is-current {
-	font-weight: 500;
-	color: var(--type);
-}
-
-.tracklist-item.is-current .tracklist-number {
-	color: var(--on-accent);
-	background: var(--accent);
-	border-color: var(--accent);
-}
-
 /* Banners */
 .banner {
 	display: grid;

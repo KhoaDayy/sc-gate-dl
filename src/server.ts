@@ -19,7 +19,11 @@ import {
 import { DirectDownloader } from './directDownload';
 import { cleanupCancelledDownloadArtifacts } from './downloadCleanup';
 import { DownloadgaterDownloader } from './downloadgater';
-import { DownloadHistory, type HistoryEntry } from './downloadHistory';
+import {
+	DownloadHistory,
+	type HistoryEntry,
+	historyEnabledFromEnv,
+} from './downloadHistory';
 import { renameDownloadFileExclusive } from './downloadRename';
 import {
 	deleteAfterDownloadEnabled,
@@ -121,6 +125,8 @@ const DELETE_AFTER_DOWNLOAD = deleteAfterDownloadEnabled(
 let libraryDir = libraryDirFromEnv();
 const DESKTOP = desktopModeFromEnv();
 const downloadHistory = new DownloadHistory();
+/** Changes when the desktop app's settings turn history off or on. */
+let keepHistory = historyEnabledFromEnv();
 const API_PORT = apiPortFromEnv();
 const serverVersion = createVersionChecker();
 // Start the first check now, so the Web UI's first request rarely waits for it.
@@ -1028,8 +1034,13 @@ function historyEntry(job: Job): HistoryEntry | null {
 	};
 }
 
+function currentSettings() {
+	return { libraryDir, bitrate: audioProcessor.bitrate, keepHistory };
+}
+
 if (DESKTOP) {
 	jobStore.onFinish((job) => {
+		if (!keepHistory) return;
 		const entry = historyEntry(job);
 		if (!entry) return;
 		downloadHistory.add(entry).catch((error) => {
@@ -1173,10 +1184,57 @@ const server = Bun.serve({
 		},
 
 		'/api/settings': {
-			GET: desktopRoute(() => jsonResponse({ libraryDir })),
+			GET: desktopRoute(() => jsonResponse(currentSettings())),
 			PUT: desktopRoute(async (req) => {
 				const body = await readJsonObject(req);
 				if (body instanceof Response) return body;
+				if (body.keepHistory !== undefined) {
+					if (typeof body.keepHistory !== 'boolean') {
+						return jsonResponse(
+							{ error: 'keepHistory must be true or false' },
+							{ status: 400 },
+						);
+					}
+					const value = body.keepHistory ? '1' : '0';
+					try {
+						await setEnvValues('.env', { SC_GATE_DL_KEEP_HISTORY: value });
+					} catch (error) {
+						return jsonResponse(
+							{
+								error: `Could not save the history setting: ${error instanceof Error ? error.message : 'Unknown error'}`,
+							},
+							{ status: 500 },
+						);
+					}
+					keepHistory = body.keepHistory;
+					process.env.SC_GATE_DL_KEEP_HISTORY = value;
+				}
+				if (body.bitrate !== undefined) {
+					let kbps: number;
+					try {
+						kbps = outputBitrateFromEnv(String(body.bitrate));
+					} catch (error) {
+						return jsonResponse(
+							{ error: error instanceof Error ? error.message : 'Bad bitrate' },
+							{ status: 400 },
+						);
+					}
+					try {
+						await setEnvValues('.env', { SC_GATE_DL_BITRATE: String(kbps) });
+					} catch (error) {
+						return jsonResponse(
+							{
+								error: `Could not save the bitrate: ${error instanceof Error ? error.message : 'Unknown error'}`,
+							},
+							{ status: 500 },
+						);
+					}
+					audioProcessor.setBitrate(kbps);
+					process.env.SC_GATE_DL_BITRATE = String(kbps);
+				}
+				if (body.libraryDir === undefined) {
+					return jsonResponse(currentSettings());
+				}
 				const requested =
 					typeof body.libraryDir === 'string' ? body.libraryDir.trim() : '';
 				if (!requested) {
@@ -1199,7 +1257,7 @@ const server = Bun.serve({
 				}
 				libraryDir = dir;
 				process.env.SC_GATE_DL_LIBRARY_DIR = dir;
-				return jsonResponse({ libraryDir });
+				return jsonResponse(currentSettings());
 			}),
 		},
 
