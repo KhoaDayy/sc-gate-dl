@@ -1,0 +1,75 @@
+import { describe, expect, test } from 'bun:test';
+import {
+	filterHistory,
+	formatFinishedAt,
+	formatTrackDuration,
+	type HistoryEntry,
+	isPlaylistLink,
+	parseLinks,
+	queueGroup,
+} from './desktopApi';
+
+describe('parseLinks', () => {
+	test('keeps SoundCloud links, adds https and drops duplicates', () => {
+		expect(
+			parseLinks(`soundcloud.com/a/one
+https://soundcloud.com/a/one#t=1, https://m.soundcloud.com/a/two
+https://example.com/x   not-a-link https://on.soundcloud.com/abc`),
+		).toEqual([
+			'https://soundcloud.com/a/one',
+			'https://m.soundcloud.com/a/two',
+			'https://on.soundcloud.com/abc',
+		]);
+	});
+});
+
+test('isPlaylistLink', () => {
+	expect(isPlaylistLink('https://soundcloud.com/a/sets/mix')).toBe(true);
+	expect(isPlaylistLink('https://soundcloud.com/a/track')).toBe(false);
+	expect(isPlaylistLink('nope')).toBe(false);
+});
+
+test('queueGroup', () => {
+	expect(queueGroup('downloading')).toBe('active');
+	expect(queueGroup('waiting_gate')).toBe('needs-you');
+	expect(queueGroup('ready')).toBe('done');
+	expect(queueGroup('cancelled')).toBe('failed');
+});
+
+test('formatTrackDuration', () => {
+	expect(formatTrackDuration(245_000)).toBe('4:05');
+	expect(formatTrackDuration(3_725_000)).toBe('1:02:05');
+});
+
+test('formatFinishedAt', () => {
+	const now = new Date(2026, 11, 11, 15, 0);
+	expect(
+		formatFinishedAt(new Date(2026, 11, 11, 9, 5).toISOString(), now),
+	).toStartWith('Today');
+	expect(
+		formatFinishedAt(new Date(2026, 11, 10, 9, 5).toISOString(), now),
+	).toStartWith('Yesterday');
+	expect(formatFinishedAt('bad', now)).toBe('');
+});
+
+test('filterHistory', () => {
+	const base: HistoryEntry = {
+		id: '1',
+		soundcloudUrl: 'https://soundcloud.com/a/b',
+		title: 'Tay Trai',
+		artist: 'Hung Bea',
+		artworkUrl: null,
+		status: 'ready',
+		filename: null,
+		libraryDir: null,
+		error: null,
+		finishedAt: '',
+	};
+	const entries = [
+		base,
+		{ ...base, id: '2', title: 'Other', status: 'error' as const },
+	];
+	expect(filterHistory(entries, 'tay').map((e) => e.id)).toEqual(['1']);
+	expect(filterHistory(entries, '', 'error').map((e) => e.id)).toEqual(['2']);
+	expect(filterHistory(entries, '  ').length).toBe(2);
+});

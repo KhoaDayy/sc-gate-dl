@@ -140,3 +140,19 @@ describe('jobStore cleanup', () => {
 		}
 	});
 });
+
+describe('jobStore finish hook', () => {
+	test('lists jobs and reports each finish', () => {
+		const finished: string[] = [];
+		const stop = jobStore.onFinish((job) =>
+			finished.push(`${job.id}:${job.progress.stage}`),
+		);
+		const job = jobStore.create('https://soundcloud.com/a/finish', 'mp3-320');
+		expect(jobStore.list().some((j) => j.id === job.id)).toBe(true);
+		jobStore.updateProgress(job.id, 'downloading', 'Working', 50);
+		jobStore.updateProgress(job.id, 'ready', 'Done', 100);
+		stop();
+		jobStore.updateProgress(job.id, 'error', 'Again', 0);
+		expect(finished).toEqual([`${job.id}:ready`]);
+	});
+});

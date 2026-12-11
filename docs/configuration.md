@@ -50,6 +50,7 @@ All settings go in `.env`, which you create from [`.env.example`](../.env.exampl
 | `SC_GATE_DL_ALLOWED_ORIGINS` | Comma-separated extra origins allowed to send `POST` requests, for example a reverse proxy's address for the Web UI. |
 | `SC_GATE_DL_DELETE_AFTER_DOWNLOAD` | `true` deletes a finished file once its download has been fully transferred. Interrupted or failed transfers keep the file for a retry. |
 | `SC_GATE_DL_LIBRARY_DIR` | Folder in your music library for [library jobs](api.md#-jobs), for example `/home/YOUR_USER/Music/SoundCloud`. |
+| `SC_GATE_DL_HISTORY_FILE` | Where the [desktop app](desktop.md) keeps its download history (default `data/download-history.json`). |
 
 ## 💾 `config.json`
 

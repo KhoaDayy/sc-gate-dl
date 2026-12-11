@@ -147,6 +147,8 @@ export interface Job {
 	destination: JobDestination | null;
 	/** File name inside the library folder once a `library` job is ready. */
 	libraryFilename: string | null;
+	/** Library folder [libraryFilename] was saved in. */
+	libraryDir?: string | null;
 	/** An unattended job stops at `waiting_metadata` instead of tagging itself. */
 	reviewTags: boolean;
 	/** Set when the user cancels; download loop should stop and close the browser. */

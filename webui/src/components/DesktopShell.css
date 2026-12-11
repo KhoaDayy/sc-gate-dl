@@ -1,0 +1,528 @@
+/* Desktop app: a sidebar beside the Web UI and its extra panels. */
+.desk {
+	--nav-width: 248px;
+	--row-art: 40px;
+	min-height: 100svh;
+}
+
+.desk-nav {
+	position: fixed;
+	inset: 0 auto 0 0;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: var(--nav-width);
+	padding: 20px 12px;
+	background: var(--surface);
+	border-right: 1px solid var(--hairline);
+}
+
+.desk-brand {
+	padding: 0 12px 16px;
+	font-size: 1rem;
+	font-weight: 500;
+	color: var(--type);
+}
+
+.desk-tabs {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 4px;
+	list-style: none;
+}
+
+.desk-tab {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	height: 36px;
+	padding: 0 12px;
+	font-size: 0.9375rem;
+	color: var(--type-soft);
+	text-align: left;
+	background: transparent;
+	border: 0;
+	border-radius: var(--radius);
+	cursor: pointer;
+	transition:
+		color var(--transition-fast),
+		background-color var(--transition-fast);
+}
+
+.desk-tab > .lucide {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	stroke-width: 1.5;
+}
+
+.desk-tab:hover {
+	color: var(--type);
+	background: var(--surface-raised);
+}
+
+.desk-tab[aria-current="page"] {
+	color: var(--type);
+	background: var(--surface-raised);
+	box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.desk-tab-label {
+	flex: 1;
+	min-width: 0;
+}
+
+.desk-tab-count {
+	min-width: 20px;
+	padding: 0 4px;
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--type);
+	text-align: center;
+	border: 1px solid var(--rule);
+	border-radius: 999px;
+}
+
+.desk-download,
+.desk-main {
+	margin-left: var(--nav-width);
+}
+
+.desk-download[hidden] {
+	display: none;
+}
+
+.desk-main {
+	display: flex;
+	justify-content: center;
+	min-height: 100svh;
+	padding: 40px clamp(24px, 4vw, 48px);
+}
+
+.desk-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	width: 100%;
+	max-width: 960px;
+	animation: desk-enter 200ms var(--ease-out);
+}
+
+@keyframes desk-enter {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+.desk-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 44px;
+}
+
+.desk-title {
+	font-size: 1.5rem;
+	font-weight: 500;
+}
+
+.desk-subtitle {
+	padding: 0;
+	font-size: 1rem;
+	font-weight: 500;
+}
+
+.desk-header-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.desk-label {
+	font-size: 0.9375rem;
+	font-weight: 500;
+}
+
+.desk-hint {
+	font-size: 0.875rem;
+	color: var(--type-soft);
+}
+
+.desk-error {
+	font-size: 0.9375rem;
+	color: var(--error);
+}
+
+.desk-empty {
+	padding: 32px 0;
+	color: var(--type-soft);
+}
+
+/* Inputs */
+.desk-input,
+.desk-textarea {
+	width: 100%;
+	min-width: 0;
+	font-size: 0.9375rem;
+	color: var(--type);
+	background: var(--bg);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	transition: border-color var(--transition-fast);
+}
+
+.desk-input {
+	height: 44px;
+	padding: 0 12px;
+}
+
+.desk-textarea {
+	padding: 12px;
+	line-height: 1.5;
+	resize: vertical;
+}
+
+.desk-input::placeholder,
+.desk-textarea::placeholder {
+	color: var(--type-soft);
+	opacity: 1;
+}
+
+.desk-input:hover,
+.desk-textarea:hover {
+	border-color: var(--type-soft);
+}
+
+.desk-input:focus-visible,
+.desk-textarea:focus-visible {
+	border-color: var(--focus);
+	outline-offset: 2px;
+}
+
+.desk-add {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.desk-add-row,
+.desk-inline-form,
+.desk-filters {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.desk-add-row {
+	justify-content: space-between;
+}
+
+.desk-inline-form .desk-input,
+.desk-filters .desk-input {
+	flex: 1;
+}
+
+/* Segmented radios */
+.desk-segments {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding: 4px;
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius);
+}
+
+.desk-segment {
+	display: inline-flex;
+	align-items: center;
+	height: 36px;
+	padding: 0 12px;
+	font-size: 0.875rem;
+	color: var(--type-soft);
+	border-radius: var(--radius);
+	cursor: pointer;
+	transition:
+		color var(--transition-fast),
+		background-color var(--transition-fast);
+}
+
+.desk-segment input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.desk-segment:hover {
+	color: var(--type);
+}
+
+.desk-segment:has(input:checked) {
+	color: var(--type);
+	background: var(--surface-raised);
+}
+
+.desk-segment:has(input:focus-visible) {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+/* Lists */
+.desk-list {
+	display: flex;
+	flex-direction: column;
+	list-style: none;
+	border-top: 1px solid var(--hairline);
+}
+
+.desk-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 64px;
+	padding: 12px 12px 12px 16px;
+	border-bottom: 1px solid var(--hairline);
+	/* The stripe is the row's state. */
+	box-shadow: inset 2px 0 0 transparent;
+}
+
+.desk-row[data-group="active"] {
+	box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.desk-row[data-group="needs-you"] {
+	box-shadow: inset 2px 0 0 var(--warning);
+}
+
+.desk-row[data-group="failed"] {
+	box-shadow: inset 2px 0 0 var(--error);
+}
+
+.desk-row-check {
+	cursor: default;
+}
+
+.desk-row-check input[type="checkbox"] {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	accent-color: var(--accent);
+}
+
+.desk-art {
+	flex: none;
+	width: var(--row-art);
+	height: var(--row-art);
+	object-fit: cover;
+	background: var(--surface-raised);
+	border-radius: 2px;
+}
+
+.desk-row-main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.desk-row-title {
+	overflow: hidden;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.desk-row-title a {
+	text-decoration: none;
+}
+
+.desk-row-title a:hover {
+	text-decoration: underline;
+}
+
+.desk-row-sub {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 12px;
+	font-size: 0.875rem;
+	color: var(--type-soft);
+}
+
+.desk-row-detail {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+
+.desk-status {
+	font-weight: 500;
+	color: var(--type);
+}
+
+.desk-status[data-group="active"] {
+	color: var(--accent);
+}
+
+.desk-status[data-group="needs-you"] {
+	color: var(--warning);
+}
+
+.desk-status[data-group="done"] {
+	color: var(--success);
+}
+
+.desk-status[data-group="failed"] {
+	color: var(--error);
+}
+
+.desk-row-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+
+.desk-row-actions .btn-icon > .lucide {
+	width: 16px;
+	height: 16px;
+}
+
+.desk-index,
+.desk-duration {
+	flex: none;
+	font-size: 0.875rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--type-soft);
+}
+
+.desk-index {
+	width: 24px;
+	text-align: right;
+}
+
+.desk-meter {
+	height: 4px;
+	overflow: hidden;
+	background: var(--hairline);
+	border-radius: 2px;
+}
+
+.desk-meter-fill {
+	height: 100%;
+	background: var(--accent);
+	transform-origin: left;
+	transition: transform 300ms var(--ease-out);
+}
+
+.desk-gate {
+	display: flex;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.desk-gate .desk-input {
+	height: 36px;
+}
+
+.desk-gate .btn-small {
+	min-height: 36px;
+}
+
+.desk-playlist-head {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	--row-art: 64px;
+}
+
+.desk-playlist-head > div:nth-child(2) {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Settings */
+.desk-settings {
+	max-width: 640px;
+}
+
+.desk-setting {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 0 0 24px;
+	border: 0;
+	border-bottom: 1px solid var(--hairline);
+}
+
+.desk-setting .desk-inline-form {
+	align-self: stretch;
+	margin-top: 4px;
+}
+
+.desk-setting > .desk-segments {
+	margin-top: 4px;
+}
+
+/* Narrow windows: icons only. */
+@media (max-width: 54.99rem) {
+	.desk {
+		--nav-width: 64px;
+	}
+
+	.desk-brand {
+		display: none;
+	}
+
+	/* Hidden but still the button's name for screen readers. */
+	.desk-tab-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.desk-tab {
+		justify-content: center;
+		padding: 0;
+	}
+
+	.desk-tab-count {
+		position: absolute;
+		top: 2px;
+		right: 2px;
+		min-width: 16px;
+		font-size: 0.6875rem;
+		line-height: 14px;
+		background: var(--surface);
+	}
+
+	.desk-add-row {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.desk-panel {
+		animation: none;
+	}
+
+	.desk-meter-fill,
+	.desk-tab,
+	.desk-segment {
+		transition: none;
+	}
+}

@@ -84,6 +84,7 @@ Finish the job with `POST /api/job/:id/metadata`:
 | `POST /api/job/:id/cancel` | Cancel the job and close its browser |
 | `POST /api/soundcloud/cleanup` | Undo the gate actions on the SoundCloud account |
 | `POST /api/logins/initialize` | Refresh the gate browser's SoundCloud session (and load existing `spotify-cookies.json`), as **Initialize logins** in the Web UI does |
+| `GET /api/jobs`, `GET /api/playlist?url=`, `GET`/`DELETE /api/history`, `GET`/`PUT /api/settings`, `POST /api/open`, `POST /api/shutdown` | Only in the [desktop app](desktop.md): its queue, playlists, history, library folder and window. They answer only this computer. |
 
 ---
 

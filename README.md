@@ -13,6 +13,7 @@ Supported sources: Hypeddit, Droploud, GateRush, DownloadGater, StillHype, PumpY
 - 🏷️ Tags MP3, M4A and FLAC files with SoundCloud's metadata and artwork, and lets you correct the tags before saving.
 - 🧹 Can undo the gate actions on your SoundCloud account afterwards (unfollow, unlike, delete comments and reposts).
 - 🔎 Web UI with SoundCloud search.
+- 🖥️ Desktop app (`bun run app`) with a download queue, playlists, history and settings.
 - 🧩 Userscript that adds a download button next to SoundCloud's buy links and opens the Web UI in a floating panel.
 - 🔌 HTTP API for other clients, such as [Nevumi](https://github.com/D3SOX/Nevumi).
 
