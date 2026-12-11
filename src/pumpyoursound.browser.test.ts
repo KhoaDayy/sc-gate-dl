@@ -346,3 +346,98 @@ describe('PumpYourSound gate steps', () => {
 		).rejects.toThrow('redirected to Facebook sign-in');
 	}, 30_000);
 });
+
+describe('PumpYourSound fast pages', () => {
+	test('the gate tab skips pictures and fonts but runs its scripts', async () => {
+		const served: string[] = [];
+		const server = Bun.serve({
+			port: 0,
+			fetch(request) {
+				const path = new URL(request.url).pathname;
+				served.push(path);
+				if (path === '/') {
+					return new Response(
+						'<link rel="stylesheet" href="/site.css"><img src="/cover.jpg"><script src="/main.js"></script>',
+						{ headers: { 'content-type': 'text/html' } },
+					);
+				}
+				if (path === '/main.js') {
+					return new Response('document.title = "scripts ran";', {
+						headers: { 'content-type': 'text/javascript' },
+					});
+				}
+				return new Response('', { status: 200 });
+			},
+		});
+		const browser = await launchAppBrowser({ headless: true, humanize: false });
+		try {
+			const page = await browser.newPage();
+			const downloader = new PumpyoursoundDownloader({
+				comment: 'nice',
+				browserMode: 'headless',
+			});
+			await (
+				downloader as unknown as {
+					blockHeavyAssets(page: Page): Promise<unknown>;
+				}
+			).blockHeavyAssets(page);
+			await page.goto(`http://localhost:${server.port}/`, {
+				waitUntil: 'load',
+			});
+			expect(await page.title()).toBe('scripts ran');
+			expect(served).toContain('/main.js');
+			expect(served).toContain('/site.css');
+			expect(served).not.toContain('/cover.jpg');
+		} finally {
+			await browser.close();
+			server.stop(true);
+		}
+	}, 60_000);
+});
+
+describe('PumpYourSound MediaFire fallback', () => {
+	test('reads the Download button in the browser after a 404', async () => {
+		const retyped =
+			'https://www.mediafire.com/file/cftbb966129rei2/TAY+TRAI+CHI.mp3/file';
+		const direct =
+			'https://download2391.mediafire.com/xyz/cftbb966129rei2/TAY+TRAI+CHI.mp3';
+		const browser = await launchAppBrowser({ headless: true, humanize: false });
+		const visited: string[] = [];
+		try {
+			const page = await browser.newPage();
+			await page.setRequestInterception(true);
+			page.on('request', (request) => {
+				const url = request.url();
+				if (request.isNavigationRequest()) visited.push(url);
+				if (url === retyped) {
+					return request.respond({ status: 404, body: 'Not found' });
+				}
+				// The newer page fills the button from data-scrambled-url by script.
+				return request.respond({
+					status: 200,
+					contentType: 'text/html',
+					body: `<a id="downloadButton" href="javascript:void(0)">Download</a>
+<script>setTimeout(() => {
+  document.querySelector('#downloadButton').setAttribute('data-scrambled-url', ${JSON.stringify(Buffer.from(direct).toString('base64'))});
+}, 300);</script>`,
+				});
+			});
+			const downloader = new PumpyoursoundDownloader({
+				comment: 'nice',
+				browserMode: 'headless',
+			});
+			const link = await (
+				downloader as unknown as {
+					readMediafireInBrowser(page: Page, url: string): Promise<string>;
+				}
+			).readMediafireInBrowser(page, retyped);
+			expect(link).toBe(direct);
+			expect(visited).toEqual([
+				retyped,
+				'https://www.mediafire.com/file/cftbb966129rei2',
+			]);
+		} finally {
+			await browser.close();
+		}
+	}, 60_000);
+});
