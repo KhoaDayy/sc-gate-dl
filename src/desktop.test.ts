@@ -8,6 +8,7 @@ import {
 	defaultLibraryDir,
 	isOlderInstance,
 	openUrlCommand,
+	waitForWindowsClosed,
 	webuiBuildIsStale,
 	windowProfileDir,
 } from './desktop';
@@ -128,5 +129,19 @@ describe('isOlderInstance', () => {
 		expect(isOlderInstance('aaa', 'aaa')).toBe(false);
 		expect(isOlderInstance(null, 'aaa')).toBe(false);
 		expect(isOlderInstance('aaa', null)).toBe(false);
+	});
+});
+
+describe('waitForWindowsClosed', () => {
+	test('waits while windows keep asking, then returns', async () => {
+		const ages = [2, null, 40, 151];
+		let reads = 0;
+		await waitForWindowsClosed(
+			'http://x',
+			150,
+			async () => ages[reads++] ?? 0,
+			async () => {},
+		);
+		expect(reads).toBe(4);
 	});
 });

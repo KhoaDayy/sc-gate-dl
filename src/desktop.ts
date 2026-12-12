@@ -238,8 +238,12 @@ function findAppBrowser(): string | null {
 	return null;
 }
 
-/** Opens the app window; resolves when it closes, or never without a window. */
-async function openWindow(): Promise<void> {
+/**
+ * Opens the app window. With [apiUrl], this launcher owns the app and waits
+ * until its windows are closed (never, without Edge or Chrome); without, it
+ * returns once the window is up.
+ */
+async function openWindow(apiUrl?: string): Promise<void> {
 	const browser = findAppBrowser();
 	if (!browser) {
 		console.log(
@@ -250,11 +254,50 @@ async function openWindow(): Promise<void> {
 		await new Promise(() => {});
 		return;
 	}
+	const opened = Date.now();
 	const window = Bun.spawn(
 		[browser, ...appWindowArgs(APP_URL, windowProfileDir())],
 		{ stdout: 'ignore', stderr: 'ignore' },
 	);
 	await window.exited;
+	if (!apiUrl || Date.now() - opened > HANDOFF_MS) return;
+	// An app window was already open, so Edge or Chrome put the new one in
+	// that browser and returned at once. Follow the windows through the
+	// queue requests they make instead.
+	console.log('Close every sc-gate-dl window, or press Ctrl+C here, to quit.');
+	await waitForWindowsClosed(apiUrl);
+}
+
+/** How soon after opening a window its browser returning means a hand-off. */
+const HANDOFF_MS = 5000;
+
+/**
+ * Resolves once no app window asked for the queue for [quietSeconds]. A
+ * hidden window asks at least once a minute, even with timers throttled.
+ */
+export async function waitForWindowsClosed(
+	apiUrl: string,
+	quietSeconds = 150,
+	readAge: () => Promise<number | null> = () => pageSeenAge(apiUrl),
+	sleep: (ms: number) => Promise<unknown> = Bun.sleep,
+): Promise<void> {
+	for (;;) {
+		await sleep(5000);
+		const age = await readAge();
+		if (age !== null && age > quietSeconds) return;
+	}
+}
+
+async function pageSeenAge(apiUrl: string): Promise<number | null> {
+	try {
+		const response = await fetch(`${apiUrl}/api/page-seen`, {
+			signal: AbortSignal.timeout(3000),
+		});
+		const body = (await response.json()) as { secondsAgo?: unknown };
+		return typeof body.secondsAgo === 'number' ? body.secondsAgo : null;
+	} catch {
+		return null;
+	}
 }
 
 async function stopServer(
@@ -396,7 +439,7 @@ async function main(): Promise<void> {
 	process.on('SIGTERM', () => void quit());
 
 	console.log(`sc-gate-dl is open (${APP_URL}). Close the window to quit.`);
-	await openWindow();
+	await openWindow(apiUrl);
 	await quit();
 }
 

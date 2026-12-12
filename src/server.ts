@@ -149,6 +149,9 @@ let lastSignIn: {
 	message: string;
 } | null = null;
 
+/** When an app window last asked for the queue; the launcher reads it. */
+let lastPageSeen = Date.now();
+
 /** Replaced after a sign-in, so new tokens are used without a restart. */
 /** The last checked login states, answered while a sign-in is open. */
 let loginStates: {
@@ -1152,15 +1155,22 @@ const server = Bun.serve({
 			}),
 		'/api/version': async () => jsonResponse(await serverVersion()),
 
-		'/api/jobs': {
+		'/api/page-seen': {
 			GET: desktopRoute(() =>
-				jsonResponse({
+				jsonResponse({ secondsAgo: (Date.now() - lastPageSeen) / 1000 }),
+			),
+		},
+
+		'/api/jobs': {
+			GET: desktopRoute(() => {
+				lastPageSeen = Date.now();
+				return jsonResponse({
 					jobs: jobStore
 						.list()
 						.filter((job) => job.destination === 'library')
 						.map(queueItem),
-				}),
-			),
+				});
+			}),
 		},
 
 		'/api/playlist': {
