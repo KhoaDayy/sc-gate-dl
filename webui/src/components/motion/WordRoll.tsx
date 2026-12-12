@@ -65,12 +65,14 @@ export function WordRoll({
 		},
 	);
 
+	// Skips a turn while the window is hidden (animation frames stop there)
+	// or while the last word is still leaving, so words never pile up.
 	useEffect(() => {
 		if (words.length < 2) return;
-		const timer = setInterval(
-			() => setIndex((i) => (i + 1) % words.length),
-			every * 1000,
-		);
+		const timer = setInterval(() => {
+			if (document.hidden || liveRef.current.length > 1) return;
+			setIndex((i) => (i + 1) % words.length);
+		}, every * 1000);
 		return () => clearInterval(timer);
 	}, [words.length, every]);
 
