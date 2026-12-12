@@ -36,8 +36,11 @@ import App, {
 } from './App';
 import { resolveApiBase } from './apiBase';
 import {
+	type AppConfig,
 	type CleanupResult,
+	type ConfigField,
 	cleanupSummary,
+	configChanges,
 	filterHistory,
 	formatFinishedAt,
 	formatTrackDuration,
@@ -324,6 +327,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 
 	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
 	const cleanup = useTrackCleanup(queue.items, offerCleanup);
+	const setup = useSetup(view);
 	const activeCount = visible.filter((item) =>
 		isQueueItemBusy(item.stage),
 	).length;
@@ -426,6 +430,8 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 							queue={queue}
 							browserMode={settings.browserMode}
 							canShowWindow={browserModes.includes('headed')}
+							setup={setup.needs}
+							onOpenSettings={() => setView('settings')}
 							onAdd={(links) => enqueue(links, true)}
 						/>
 					)}
@@ -438,12 +444,47 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						/>
 					)}
 					{view === 'settings' && (
-						<SettingsPanel browserModes={browserModes} {...settings} />
+						<SettingsPanel
+							browserModes={browserModes}
+							onSetupChanged={setup.refresh}
+							{...settings}
+						/>
 					)}
 				</main>
 			)}
 		</div>
 	);
+}
+
+/**
+ * What still needs setting up before a download can run: a SoundCloud
+ * sign-in and a comment. Checked again whenever the view changes.
+ */
+function useSetup(view: View): { needs: string[]; refresh: () => void } {
+	const [needs, setNeeds] = useState<string[]>([]);
+	const refresh = useCallback(() => {
+		void (async () => {
+			try {
+				const [config, logins] = await Promise.all([
+					api<{ missing: string[] }>('/api/config'),
+					api<Logins>('/api/logins'),
+				]);
+				const next: string[] = [];
+				if (logins.soundcloud === 'missing' || logins.soundcloud === 'invalid')
+					next.push('sign in to SoundCloud');
+				if (config.missing.includes('SC_COMMENT'))
+					next.push('add a SoundCloud comment');
+				setNeeds(next);
+			} catch {
+				// Older server, or restarting: say nothing.
+			}
+		})();
+	}, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: checked again on each view change.
+	useEffect(() => {
+		refresh();
+	}, [refresh, view]);
+	return { needs, refresh };
 }
 
 const OFFLINE_TOAST = 'server-offline';
@@ -870,11 +911,16 @@ function DownloadsPanel({
 	queue,
 	browserMode,
 	canShowWindow,
+	setup,
+	onOpenSettings,
 	onAdd,
 }: {
 	queue: Queue;
 	browserMode: string;
 	canShowWindow: boolean;
+	/** What is still to set up, as a few words each. */
+	setup: string[];
+	onOpenSettings: () => void;
 	onAdd: (links: string[]) => Promise<number>;
 }) {
 	const [text, setText] = useState('');
@@ -1050,6 +1096,19 @@ function DownloadsPanel({
 									: 'Add'
 						}
 					/>
+					{setup.length > 0 && (
+						<p className="dl-setup" role="status">
+							<span>Before the first download: {setup.join(' and ')}.</span>
+							<button
+								type="button"
+								className="btn-text btn-small"
+								onClick={onOpenSettings}
+							>
+								Open Settings
+								<ArrowRight />
+							</button>
+						</p>
+					)}
 				</div>
 
 				{playlist && (
@@ -1454,6 +1513,177 @@ function TagForm({
 				<SubmitButton
 					doneLabel="Saved"
 					disabled={!tags.title?.trim()}
+					onRun={save}
+				>
+					Save
+				</SubmitButton>
+			</div>
+		</form>
+	);
+}
+
+/**
+ * Gate details, other accounts and network: the `.env` settings, edited here
+ * so nobody has to open the file. One Save sends what changed.
+ */
+function GateDetails({ onSaved }: { onSaved: () => void }) {
+	const [config, setConfig] = useState<AppConfig | null>(null);
+	const [draft, setDraft] = useState<Record<string, string | boolean>>({});
+	const [cleared, setCleared] = useState<Set<string>>(() => new Set());
+
+	const load = useCallback(async () => {
+		try {
+			const next = await api<AppConfig>('/api/config');
+			setConfig(next);
+			setDraft(
+				Object.fromEntries(
+					next.values.map((v) => [
+						v.key,
+						v.value === null ? '' : (v.value as string | boolean),
+					]),
+				),
+			);
+			setCleared(new Set());
+		} catch {
+			// Older server: the card stays hidden.
+		}
+	}, []);
+	useEffect(() => {
+		void load();
+	}, [load]);
+
+	if (!config) return null;
+	const changes = configChanges(config.fields, config.values, draft, cleared);
+	const dirty = Object.keys(changes).length > 0;
+	const commentShort =
+		String(draft.SC_COMMENT ?? '').trim().length < 2 &&
+		config.fields.some((f) => f.key === 'SC_COMMENT');
+
+	const save = async () => {
+		try {
+			await api('/api/config', {
+				method: 'PUT',
+				body: JSON.stringify(changes),
+			});
+			await load();
+			onSaved();
+		} catch (error) {
+			toast.error('Could not save the settings', {
+				description: errorText(error),
+			});
+			throw error;
+		}
+	};
+
+	const field = (f: ConfigField) => {
+		const saved = config.values.find((v) => v.key === f.key);
+		const id = `cfg-${f.key}`;
+		if (f.kind === 'switch') {
+			return (
+				<div key={f.key} className="desk-switch-row cfg-switch">
+					<div className="desk-switch-text">
+						<label className="desk-subtitle" htmlFor={id}>
+							{f.label}
+						</label>
+						{f.hint && <p className="desk-hint">{f.hint}</p>}
+					</div>
+					<ToggleSwitch
+						id={id}
+						checked={draft[f.key] === true}
+						onChange={(on) => setDraft({ ...draft, [f.key]: on })}
+					/>
+				</div>
+			);
+		}
+		const secretSaved =
+			f.kind === 'secret' && saved?.set && !cleared.has(f.key);
+		return (
+			<label key={f.key} className="dl-tag cfg-field" data-key={f.key}>
+				<span className="dl-tag-label">
+					{f.label}
+					{f.required && <span className="cfg-required"> · needed</span>}
+				</span>
+				<span className="cfg-input">
+					<input
+						id={id}
+						type={
+							f.kind === 'secret'
+								? 'password'
+								: f.kind === 'email'
+									? 'email'
+									: 'text'
+						}
+						className="desk-input"
+						spellCheck={false}
+						autoComplete="off"
+						placeholder={secretSaved ? 'Saved. Type to replace' : f.placeholder}
+						value={String(draft[f.key] ?? '')}
+						aria-invalid={(f.key === 'SC_COMMENT' && commentShort) || undefined}
+						onChange={(event) =>
+							setDraft({ ...draft, [f.key]: event.target.value })
+						}
+					/>
+					{secretSaved && (
+						<button
+							type="button"
+							className="btn-text btn-small"
+							onClick={() => {
+								setCleared(new Set([...cleared, f.key]));
+								setDraft({ ...draft, [f.key]: '' });
+							}}
+						>
+							Clear
+						</button>
+					)}
+				</span>
+				{f.hint && <span className="cfg-hint">{f.hint}</span>}
+			</label>
+		);
+	};
+
+	const group = (name: ConfigField['group']) =>
+		config.fields.filter((f) => f.group === name);
+
+	return (
+		<form
+			className="desk-card desk-settings-card cfg"
+			onSubmit={(event) => event.preventDefault()}
+		>
+			<section className="desk-setting">
+				<h2 className="desk-subtitle">Gate details</h2>
+				<p className="desk-hint">
+					What the gates are filled in with. Kept in .env next to the app.
+				</p>
+				<div className="dl-tag-grid cfg-grid">{group('gate').map(field)}</div>
+			</section>
+			<section className="desk-setting">
+				<h2 className="desk-subtitle">Other accounts</h2>
+				<p className="desk-hint">
+					Some gates ask you to follow on these. Leave them empty and the
+					browser asks you instead.
+				</p>
+				<div className="dl-tag-grid cfg-grid">
+					{group('handles').map(field)}
+				</div>
+			</section>
+			<section className="desk-setting">
+				<h2 className="desk-subtitle">Network</h2>
+				<div className="dl-tag-grid cfg-grid">
+					{group('network')
+						.filter((f) => f.kind !== 'switch')
+						.map(field)}
+				</div>
+				{group('network')
+					.filter((f) => f.kind === 'switch')
+					.map(field)}
+			</section>
+			<div className="cfg-actions">
+				{commentShort && (
+					<p className="cfg-note">Add a comment of at least 2 characters.</p>
+				)}
+				<SubmitButton
+					doneLabel="Saved"
+					disabled={!dirty || commentShort}
 					onRun={save}
 				>
 					Save
@@ -1969,8 +2199,10 @@ function SettingsPanel({
 	setReviewTags,
 	offerCleanup,
 	setOfferCleanup,
+	onSetupChanged,
 }: {
 	browserModes: string[];
+	onSetupChanged: () => void;
 	format: Format;
 	setFormat: (value: Format) => void;
 	browserMode: string;
@@ -2221,6 +2453,8 @@ function SettingsPanel({
 					</HoldButton>
 				</section>
 			</div>
+
+			<GateDetails onSaved={onSetupChanged} />
 		</section>
 	);
 }

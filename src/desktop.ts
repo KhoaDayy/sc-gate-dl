@@ -1,8 +1,9 @@
 import { existsSync, statSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { apiPortFromEnv } from './apiPort';
+import { APP_ROOT, PACKAGED } from './appPaths';
 import { writeCrashReportOnce } from './crashReport';
 import { libraryDirFromEnv } from './libraryDestination';
 import { readHeadCommit } from './updateCheck';
@@ -15,7 +16,7 @@ import { createWebuiHandler } from './webuiServer';
  * Closing the window stops everything.
  */
 
-const ROOT = resolve(import.meta.dir, '..');
+const ROOT = APP_ROOT;
 const WEBUI_DIR = join(ROOT, 'webui');
 const DIST_DIR = join(WEBUI_DIR, 'dist');
 export const WEBUI_PORT = 4321;
@@ -136,6 +137,8 @@ async function run(command: string[], cwd: string): Promise<void> {
 }
 
 async function ensureWebuiBuild(): Promise<void> {
+	// The packaged app ships its Web UI already built.
+	if (PACKAGED) return;
 	if (!(await webuiBuildIsStale())) return;
 	if (!existsSync(join(WEBUI_DIR, 'node_modules'))) {
 		console.log('Installing Web UI packages (first run only)...');
@@ -183,6 +186,19 @@ async function runningCommit(apiUrl: string): Promise<string | null> {
 		return null;
 	}
 }
+
+/** The server runs as a child: the same executable when packaged. */
+function serverCommand(): string[] {
+	return PACKAGED
+		? [process.execPath, '--server']
+		: [process.execPath, join(ROOT, 'src', 'server.ts')];
+}
+
+/** How to run the app again, as the user started it. */
+const RUN_AGAIN = PACKAGED
+	? 'open sc-gate-dl again'
+	: 'run "bun run app" again';
+const SET_UP = PACKAGED ? '"sc-gate-dl.exe cli"' : '"bun start"';
 
 /**
  * Restart a crashed server, unless it never started (a setup problem) or it
@@ -340,7 +356,7 @@ async function stopServer(
 	if (!exited) server.kill();
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
 	process.chdir(ROOT);
 	process.env.SC_GATE_DL_DESKTOP = '1';
 	if (!libraryDirFromEnv()) {
@@ -380,14 +396,14 @@ async function main(): Promise<void> {
 		}
 		if (result === 'stuck') {
 			console.error(
-				'The older sc-gate-dl did not close. Close its window and the terminal it runs in, then run "bun run app" again.',
+				`The older sc-gate-dl did not close. Close its window and the terminal it runs in, then ${RUN_AGAIN}.`,
 			);
 			process.exit(1);
 		}
 	}
 	if (running && !running.desktop) {
 		console.error(
-			`Another sc-gate-dl server (not the app) is using port ${apiPort}. Stop it, or set SC_GATE_DL_PORT, then run "bun run app" again.`,
+			`Another sc-gate-dl server (not the app) is using port ${apiPort}. Stop it, or set SC_GATE_DL_PORT, then ${RUN_AGAIN}.`,
 		);
 		process.exit(1);
 	}
@@ -413,7 +429,7 @@ async function main(): Promise<void> {
 	let everReady = false;
 	const restarts: number[] = [];
 	const startServer = () => {
-		server = Bun.spawn([process.execPath, join(ROOT, 'src', 'server.ts')], {
+		server = Bun.spawn(serverCommand(), {
 			cwd: ROOT,
 			env: process.env,
 			stdin: 'ignore',
@@ -441,7 +457,7 @@ async function main(): Promise<void> {
 				startServer();
 			} else if (everReady) {
 				console.error(
-					`The server keeps stopping (exit code ${code}). Check the messages above, then run "bun run app" again.`,
+					`The server keeps stopping (exit code ${code}). Check the messages above, then ${RUN_AGAIN}.`,
 				);
 			}
 		});
@@ -453,7 +469,7 @@ async function main(): Promise<void> {
 	everReady = ready;
 	if (!ready) {
 		console.error(
-			'The server did not start. Check the messages above; if setup is missing, run "bun start" once to set up, then "bun run app" again.',
+			`The server did not start. Check the messages above; if setup is missing, run ${SET_UP} once to set up, then ${RUN_AGAIN}.`,
 		);
 		webui.stop(true);
 		process.exit(1);
@@ -475,6 +491,6 @@ async function main(): Promise<void> {
 	await quit();
 }
 
-if (import.meta.main) {
+if (import.meta.main && !PACKAGED) {
 	await main();
 }

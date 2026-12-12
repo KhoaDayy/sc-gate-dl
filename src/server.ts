@@ -3,6 +3,12 @@ import { cp, mkdir, rm, stat } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import type { SoundcloudTrack } from 'soundcloud.ts';
 import { apiPortFromEnv } from './apiPort';
+import {
+	CONFIG_FIELDS,
+	configView,
+	missingConfig,
+	parseConfigUpdate,
+} from './appConfig';
 import { hasZipSignature, resolveDownloadedAudio } from './archiveAudio';
 import { AudioProcessor, outputBitrateFromEnv } from './audioProcessor';
 import { BackyardmixDownloader } from './backyardmix';
@@ -105,25 +111,31 @@ const SHARED_BROWSER_DATA = './browser-data';
 // Job profiles are copies of the logged-in session; drop any a crash left behind.
 await rm(join(SHARED_BROWSER_DATA, 'jobs'), { recursive: true, force: true });
 
-function getRequiredEnv(name: string): string {
-	const value = process.env[name];
-	if (!value) {
-		throw new Error(`${name} is required. Please set it in your .env file.`);
-	}
-	return value;
-}
-
 function getOptionalEnv(name: string): string | undefined {
 	return process.env[name] || undefined;
 }
 
-const SC_COMMENT = getRequiredEnv('SC_COMMENT');
-if (SC_COMMENT.trim().length < 2) {
-	throw new Error(
-		'SC_COMMENT must be at least 2 characters (Droploud disables Connect otherwise).',
-	);
+// Renames old .env keys once. The values themselves are read when a gate
+// runs, so changes made in the app's Settings apply at once.
+await resolveGateIdentityEnv();
+
+/** Name, email and comment for the gates, as they are set right now. */
+function gateDetails(): { name?: string; email?: string; comment: string } {
+	const env = process.env;
+	const comment = env.SC_COMMENT?.trim() ?? '';
+	if (comment.length < 2) {
+		throw new Error(
+			DESKTOP
+				? 'Add a SoundCloud comment in Settings → Gate details first.'
+				: 'SC_COMMENT must be at least 2 characters (Droploud disables Connect otherwise). Set it in your .env file.',
+		);
+	}
+	return {
+		name: env.GATE_NAME || env.HYPEDDIT_NAME || undefined,
+		email: env.GATE_EMAIL || env.HYPEDDIT_EMAIL || undefined,
+		comment,
+	};
 }
-const { name: GATE_NAME, email: GATE_EMAIL } = await resolveGateIdentityEnv();
 const BROWSER_VIEW_URL = getOptionalEnv('BROWSER_VIEW_URL');
 const DELETE_AFTER_DOWNLOAD = deleteAfterDownloadEnabled(
 	process.env.SC_GATE_DL_DELETE_AFTER_DOWNLOAD,
@@ -159,7 +171,24 @@ let loginStates: {
 	soundcloud: Awaited<ReturnType<typeof checkSoundcloudLogin>>;
 	spotify: Awaited<ReturnType<typeof checkSpotifyCookies>>;
 } | null = null;
-let soundcloudClient = new SoundcloudClient();
+let soundcloudClientCache: SoundcloudClient | null = null;
+/**
+ * The SoundCloud client, made on first use: the app starts before anyone has
+ * signed in, and a sign-in in Settings drops the cached one.
+ */
+function soundcloud(): SoundcloudClient {
+	if (soundcloudClientCache) return soundcloudClientCache;
+	try {
+		soundcloudClientCache = new SoundcloudClient();
+	} catch {
+		throw new Error(
+			DESKTOP
+				? 'Sign in to SoundCloud in Settings → Accounts first.'
+				: 'SC_CLIENT_ID and SC_REFRESH_TOKEN or SC_OAUTH_TOKEN are required. Please set them in your .env file.',
+		);
+	}
+	return soundcloudClientCache;
+}
 const audioProcessor = new AudioProcessor(
 	ffmpegBin,
 	ffprobeBin,
@@ -403,10 +432,12 @@ const followedBeforeJob = new Map<string, Set<number> | null>();
 async function rememberFollowings(jobId: string): Promise<void> {
 	if (!DESKTOP || followedBeforeJob.has(jobId)) return;
 	const ids = await Promise.race([
-		soundcloudClient.followingIds().catch((error) => {
-			console.warn('Could not read SoundCloud followings:', errorText(error));
-			return null;
-		}),
+		soundcloud()
+			.followingIds()
+			.catch((error) => {
+				console.warn('Could not read SoundCloud followings:', errorText(error));
+				return null;
+			}),
 		Bun.sleep(20_000).then(() => null),
 	]);
 	followedBeforeJob.set(jobId, ids);
@@ -622,9 +653,7 @@ async function runDownloadProcess(jobId: string): Promise<void> {
 		};
 
 		const gateConfigBase = {
-			name: GATE_NAME,
-			email: GATE_EMAIL,
-			comment: SC_COMMENT,
+			...gateDetails(),
 			browserMode: job.browserMode,
 		};
 
@@ -869,7 +898,7 @@ async function runDownloadProcess(jobId: string): Promise<void> {
 		const artworkFetchUrl = job.track?.artworkUrl || job.track?.user.avatarUrl;
 		if (artworkFetchUrl) {
 			try {
-				const artwork = await soundcloudClient.fetchArtwork(artworkFetchUrl);
+				const artwork = await soundcloud().fetchArtwork(artworkFetchUrl);
 				jobStore.update(jobId, {
 					artworkBuffer: artwork.buffer,
 					artworkFileName: artwork.fileName,
@@ -1185,8 +1214,49 @@ const server = Bun.serve({
 				reviewTags: REVIEW_TAGS,
 				signInWarning:
 					firefoxDisabled() || findFirefox() ? null : FIREFOX_MISSING_WARNING,
+				setupNeeded: DESKTOP ? missingConfig(process.env) : [],
 			}),
 		'/api/version': async () => jsonResponse(await serverVersion()),
+
+		/** The .env settings Settings edits; logins are not among them. */
+		'/api/config': {
+			GET: desktopRoute(() =>
+				jsonResponse({
+					fields: CONFIG_FIELDS,
+					values: configView(process.env),
+					missing: missingConfig(process.env),
+				}),
+			),
+			PUT: desktopRoute(async (req) => {
+				let body: unknown;
+				try {
+					body = await req.json();
+				} catch {
+					return jsonResponse({ error: 'Send JSON' }, { status: 400 });
+				}
+				const parsed = parseConfigUpdate(body);
+				if ('error' in parsed) {
+					return jsonResponse({ error: parsed.error }, { status: 400 });
+				}
+				try {
+					await setEnvValues('.env', parsed.values);
+				} catch (error) {
+					return jsonResponse(
+						{ error: `Could not save .env: ${errorText(error)}` },
+						{ status: 500 },
+					);
+				}
+				// Gates read these when they run, so the next one uses them.
+				for (const [key, value] of Object.entries(parsed.values)) {
+					if (value) process.env[key] = value;
+					else delete process.env[key];
+				}
+				return jsonResponse({
+					values: configView(process.env),
+					missing: missingConfig(process.env),
+				});
+			}),
+		},
 
 		'/api/page-seen': {
 			GET: desktopRoute(() =>
@@ -1227,7 +1297,7 @@ const server = Bun.serve({
 						);
 					}
 					return jsonResponse(
-						toPlaylistResponse(await soundcloudClient.getPlaylist(url)),
+						toPlaylistResponse(await soundcloud().getPlaylist(url)),
 					);
 				} catch (error) {
 					return jsonResponse(
@@ -1394,7 +1464,7 @@ const server = Bun.serve({
 					return jsonResponse({ error: query }, { status: 400 });
 				}
 				try {
-					return jsonResponse(await searchSoundcloud(soundcloudClient, query));
+					return jsonResponse(await searchSoundcloud(soundcloud(), query));
 				} catch (error) {
 					return jsonResponse(
 						{
@@ -1448,7 +1518,7 @@ const server = Bun.serve({
 				// A big account takes minutes; keep the request open past idleTimeout.
 				server.timeout(req, 0);
 				try {
-					const result = await soundcloudClient.cleanup(false);
+					const result = await soundcloud().cleanup(false);
 					if (!result) {
 						return jsonResponse({
 							success: false,
@@ -1517,7 +1587,7 @@ const server = Bun.serve({
 					.then((done) => {
 						const ok = done.includes(provider);
 						if (ok && provider === 'soundcloud') {
-							soundcloudClient = new SoundcloudClient();
+							soundcloudClientCache = null;
 						}
 						const failed = lines.findLast((line) =>
 							/ login failed: /.test(line),
@@ -1564,9 +1634,7 @@ const server = Bun.serve({
 					// Firefox first, so its window is the only one waiting for the user.
 					const signInCookies = (await soundcloudSessionFromFirefox()) ?? [];
 					loginDownloader = new HypedditDownloader({
-						name: GATE_NAME,
-						email: GATE_EMAIL,
-						comment: SC_COMMENT,
+						...gateDetails(),
 						browserMode: 'headed',
 					});
 
@@ -1699,7 +1767,7 @@ const server = Bun.serve({
 
 					let track: SoundcloudTrack;
 					try {
-						track = await soundcloudClient.getTrack(soundcloudUrl);
+						track = await soundcloud().getTrack(soundcloudUrl);
 					} catch (error) {
 						jobStore.setError(
 							job.id,
@@ -1944,7 +2012,7 @@ const server = Bun.serve({
 				}
 				server.timeout(req, 0);
 				try {
-					const result = await soundcloudClient.cleanupTrack(
+					const result = await soundcloud().cleanupTrack(
 						job.soundcloudUrl,
 						followedBeforeJob.get(job.id) ?? null,
 					);

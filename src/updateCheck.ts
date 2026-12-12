@@ -1,6 +1,6 @@
-import { resolve } from 'node:path';
+import { APP_ROOT, BUILD_COMMIT, PACKAGED } from './appPaths';
 
-const REPO_DIR = resolve(import.meta.dir, '..');
+const REPO_DIR = APP_ROOT;
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 export type ServerVersion = {
@@ -32,6 +32,8 @@ async function git(repoDir: string, args: string[]) {
 export async function readHeadCommit(
 	repoDir = REPO_DIR,
 ): Promise<string | null> {
+	// The packaged app has no checkout; it knows the commit it was built from.
+	if (PACKAGED) return BUILD_COMMIT;
 	try {
 		const { stdout, exitCode } = await git(repoDir, ['rev-parse', 'HEAD']);
 		return exitCode === 0 && stdout ? stdout : null;

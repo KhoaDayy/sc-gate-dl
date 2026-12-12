@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	type ConfigField,
 	cleanupSummary,
+	configChanges,
 	filterHistory,
 	formatFinishedAt,
 	formatTrackDuration,
@@ -162,5 +164,46 @@ describe('runningLabel', () => {
 		expect(runningLabel('downloading')).toBe('Downloading');
 		expect(runningLabel('processing_audio')).toBe('Converting');
 		expect(runningLabel('something_new')).toBe('Working');
+	});
+});
+
+describe('configChanges', () => {
+	const fields: ConfigField[] = [
+		{ key: 'GATE_NAME', group: 'gate', label: 'Name', kind: 'text' },
+		{ key: 'SC_API_PROXY', group: 'network', label: 'Proxy', kind: 'secret' },
+		{ key: 'GPU', group: 'network', label: 'GPU', kind: 'switch' },
+	];
+	const saved = [
+		{ key: 'GATE_NAME', value: 'Alex', set: true },
+		{ key: 'SC_API_PROXY', value: null, set: true },
+		{ key: 'GPU', value: false, set: false },
+	];
+
+	test('sends only what changed', () => {
+		expect(
+			configChanges(
+				fields,
+				saved,
+				{ GATE_NAME: ' Alex ', GPU: true },
+				new Set(),
+			),
+		).toEqual({ GPU: true });
+	});
+
+	test('a saved secret is left alone unless typed or cleared', () => {
+		expect(
+			configChanges(fields, saved, { SC_API_PROXY: '' }, new Set()),
+		).toEqual({});
+		expect(
+			configChanges(
+				fields,
+				saved,
+				{ SC_API_PROXY: '' },
+				new Set(['SC_API_PROXY']),
+			),
+		).toEqual({ SC_API_PROXY: '' });
+		expect(
+			configChanges(fields, saved, { SC_API_PROXY: 'http://h:1' }, new Set()),
+		).toEqual({ SC_API_PROXY: 'http://h:1' });
 	});
 });
