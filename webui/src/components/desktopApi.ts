@@ -344,7 +344,7 @@ export function releaseStatus(release: AppRelease | null): {
 	if (release.outdated && release.latest) {
 		return {
 			label: `${release.latest} is out`,
-			hint: `You have ${release.version}. Download the new zip and unzip it over this folder: your settings and logins stay.`,
+			hint: `You have ${release.version}. Download the new installer and run it: your settings and logins stay.`,
 		};
 	}
 	if (!release.latest) {

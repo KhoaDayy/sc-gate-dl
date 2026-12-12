@@ -3,7 +3,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { apiPortFromEnv } from './apiPort';
-import { APP_ROOT, PACKAGED } from './appPaths';
+import { APP_ROOT, dataDir, PACKAGED } from './appPaths';
 import { writeCrashReportOnce } from './crashReport';
 import { libraryDirFromEnv } from './libraryDestination';
 import { readHeadCommit } from './updateCheck';
@@ -18,6 +18,8 @@ import { createWebuiHandler } from './webuiServer';
 
 const ROOT = APP_ROOT;
 const WEBUI_DIR = join(ROOT, 'webui');
+/** Where .env and the rest of what the app writes live; see `dataDir`. */
+const DATA_DIR = dataDir();
 const DIST_DIR = join(WEBUI_DIR, 'dist');
 export const WEBUI_PORT = 4321;
 export const APP_URL = `http://127.0.0.1:${WEBUI_PORT}/`;
@@ -356,8 +358,30 @@ async function stopServer(
 	if (!exited) server.kill();
 }
 
-export async function main(): Promise<void> {
-	process.chdir(ROOT);
+/**
+ * How a host (the installed app's own window) learns the app is up: one
+ * line on stdout with the page to load.
+ */
+export const HOST_READY = 'SC_GATE_DL_READY';
+
+/** Resolves when stdin ends: the host closed it, or the host is gone. */
+async function hostClosed(): Promise<void> {
+	try {
+		for await (const _ of Bun.stdin.stream()) {
+			// Nothing to read; only the end matters.
+		}
+	} catch {
+		// A broken pipe means the host is gone too.
+	}
+}
+
+/**
+ * Starts the server and the Web UI. Without `host`, opens the app window and
+ * quits when it closes; with it, opens no window, prints `HOST_READY` once up
+ * and quits when stdin closes.
+ */
+export async function main({ host = false } = {}): Promise<void> {
+	process.chdir(DATA_DIR);
 	process.env.SC_GATE_DL_DESKTOP = '1';
 	if (!libraryDirFromEnv()) {
 		process.env.SC_GATE_DL_LIBRARY_DIR = defaultLibraryDir();
@@ -371,6 +395,12 @@ export async function main(): Promise<void> {
 			runningCommit(apiUrl),
 			readHeadCommit(ROOT),
 		]);
+		if (host && !isOlderInstance(theirs, ours)) {
+			// Another copy already serves the app: show that one.
+			console.log(`${HOST_READY} ${APP_URL}`);
+			await hostClosed();
+			return;
+		}
 		if (!ours || !isOlderInstance(theirs, ours)) {
 			console.log('sc-gate-dl is already running; opening another window.');
 			await openWindow();
@@ -430,7 +460,7 @@ export async function main(): Promise<void> {
 	const restarts: number[] = [];
 	const startServer = () => {
 		server = Bun.spawn(serverCommand(), {
-			cwd: ROOT,
+			cwd: DATA_DIR,
 			env: process.env,
 			stdin: 'ignore',
 			stdout: 'inherit',
@@ -449,7 +479,7 @@ export async function main(): Promise<void> {
 				restarts.push(Date.now());
 				writeCrashReportOnce(
 					`The server stopped unexpectedly (exit code ${code}).`,
-					join(ROOT, '.last-crash.json'),
+					join(DATA_DIR, '.last-crash.json'),
 				);
 				console.error(
 					`The server stopped (exit code ${code}); restarting it...`,
@@ -486,11 +516,17 @@ export async function main(): Promise<void> {
 	process.on('SIGINT', () => void quit());
 	process.on('SIGTERM', () => void quit());
 
+	if (host) {
+		console.log(`${HOST_READY} ${APP_URL}`);
+		await hostClosed();
+		await quit();
+		return;
+	}
 	console.log(`sc-gate-dl is open (${APP_URL}). Close the window to quit.`);
 	await openWindow(apiUrl);
 	await quit();
 }
 
 if (import.meta.main && !PACKAGED) {
-	await main();
+	await main({ host: process.argv.includes('--host') });
 }
