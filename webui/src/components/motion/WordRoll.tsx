@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { after, clamp, S, settle, step } from './springs';
 import { useMotion } from './useMotion';
 
+/** Seconds between the old word's letters leaving. */
+const OUT_STAGGER = 0.022;
+/** Seconds a leaving letter takes to fade out of the line. */
+const OUT_TIME = 0.12;
+
 interface Word {
 	id: number;
 	text: string;
@@ -11,7 +16,7 @@ interface Word {
 
 /**
  * A line whose last word rolls to the next one, letter by letter: the old
- * word's letters rise out one after another (.022 s apart) while the new
+ * word's letters rise out one after another (.022 s apart), then the new
  * one's come up from below (.028 s apart), each on its own spring (420/26),
  * and the slot stretches to the new width (320/30). Turns every [every]
  * seconds. Rebuilt from DesignBookmark's Motion Studies "Word roll" (MIT).
@@ -56,7 +61,7 @@ export function WordRoll({
 					const ch = chars[k] as HTMLElement | undefined;
 					if (ch) {
 						ch.style.transform = `translateY(${(l.x * 105).toFixed(2)}%)`;
-						ch.style.opacity = clamp(1 - Math.abs(l.x) * 0.9, 0, 1).toFixed(3);
+						ch.style.opacity = clamp(1 - Math.abs(l.x) * 1.4, 0, 1).toFixed(3);
 					}
 					still = settle(l, 0.002) && still;
 				});
@@ -81,11 +86,15 @@ export function WordRoll({
 		const text = words[index] ?? '';
 		const current = liveRef.current;
 		if (current[current.length - 1]?.text === text) return;
+		// The new word waits until the old one's last letter has left the line,
+		// so letters of two words never share it.
+		let clear = 0;
 		for (const w of current) {
 			if (w.out) continue;
+			clear = Math.max(clear, (w.letters.length - 1) * OUT_STAGGER + OUT_TIME);
 			w.out = true;
 			w.letters.forEach((l, k) => {
-				after(k * 0.022, () => {
+				after(k * OUT_STAGGER, () => {
 					l.t = -1;
 					poke();
 				});
@@ -94,7 +103,7 @@ export function WordRoll({
 		}
 		const w = make(text, false);
 		w.letters.forEach((l, k) => {
-			after(0.06 + k * 0.028, () => {
+			after(clear + k * 0.028, () => {
 				l.t = 0;
 				poke();
 			});
@@ -146,6 +155,11 @@ export function WordRoll({
 								className="wroll-ch"
 								style={{
 									transform: `translateY(${(w.letters[k]?.x ?? 0) * 105}%)`,
+									opacity: clamp(
+										1 - Math.abs(w.letters[k]?.x ?? 0) * 1.4,
+										0,
+										1,
+									),
 								}}
 							>
 								{ch}
