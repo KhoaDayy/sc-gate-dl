@@ -20,6 +20,8 @@ export interface QueueItem {
 	artworkUrl: string | null;
 	gateUrl: string | null;
 	stage: QueueStage;
+	/** headless, xvfb or headed: how this download's browser runs. */
+	browserMode: string | null;
 	message: string;
 	percent: number;
 	error: string | null;

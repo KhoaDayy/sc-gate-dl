@@ -1,4 +1,5 @@
 import {
+	AppWindow,
 	ArrowLeft,
 	ArrowRight,
 	BrushCleaning,
@@ -109,9 +110,9 @@ const FORMATS = [
 type Format = (typeof FORMATS)[number]['value'];
 
 const BROWSER_MODE_LABELS: Record<string, string> = {
-	headless: 'Headless',
+	headless: 'Hidden (headless)',
 	xvfb: 'Hidden window (Xvfb)',
-	headed: 'Visible window',
+	headed: 'Visible',
 };
 
 function readStorage(key: string): string | null {
@@ -424,6 +425,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						<DownloadsPanel
 							queue={queue}
 							browserMode={settings.browserMode}
+							canShowWindow={browserModes.includes('headed')}
 							onAdd={(links) => enqueue(links, true)}
 						/>
 					)}
@@ -867,10 +869,12 @@ const HERO_WORDS = ['tracks', 'playlists', 'free downloads', 'gated tracks'];
 function DownloadsPanel({
 	queue,
 	browserMode,
+	canShowWindow,
 	onAdd,
 }: {
 	queue: Queue;
 	browserMode: string;
+	canShowWindow: boolean;
 	onAdd: (links: string[]) => Promise<number>;
 }) {
 	const [text, setText] = useState('');
@@ -1094,6 +1098,7 @@ function DownloadsPanel({
 								index={index + 1}
 								item={item}
 								browserMode={browserMode}
+								canShowWindow={canShowWindow}
 								onChange={queue.refresh}
 								onHide={() => queue.hide([item.id])}
 							/>
@@ -1122,12 +1127,14 @@ function QueueRow({
 	item,
 	index,
 	browserMode,
+	canShowWindow,
 	onChange,
 	onHide,
 }: {
 	item: QueueItem;
 	index: number;
 	browserMode: string;
+	canShowWindow: boolean;
 	onChange: () => Promise<void>;
 	onHide: () => void;
 }) {
@@ -1155,11 +1162,13 @@ function QueueRow({
 		}
 	};
 
-	const start = () =>
+	const start = (mode = browserMode) =>
 		act(
-			() => postJson(`/api/job/${item.id}/start`, { browserMode }),
+			() => postJson(`/api/job/${item.id}/start`, { browserMode: mode }),
 			'Could not start the download',
 		);
+	// Some gates refuse a hidden browser: offer the visible one after a failure.
+	const ranHidden = item.browserMode !== null && item.browserMode !== 'headed';
 
 	const submitGate = async (gateUrl: string) => {
 		try {
@@ -1291,6 +1300,20 @@ function QueueRow({
 								Retry
 							</button>
 						)}
+						{group === 'failed' &&
+							item.gateUrl &&
+							ranHidden &&
+							canShowWindow && (
+								<button
+									type="button"
+									className="btn-secondary btn-small"
+									disabled={pending}
+									onClick={() => void start('headed')}
+								>
+									<AppWindow />
+									Try with the window shown
+								</button>
+							)}
 						{group === 'done' && item.filename && (
 							<button
 								type="button"
@@ -1963,12 +1986,6 @@ function SettingsPanel({
 	const [savedDir, setSavedDir] = useState<string | null>(null);
 	const [bitrate, setBitrate] = useState<number | null>(null);
 	const [keepHistory, setKeepHistory] = useState<boolean | null>(null);
-	const hiddenMode = browserModes.includes('headless')
-		? 'headless'
-		: (browserModes.find((mode) => mode !== 'headed') ?? 'headless');
-	const showSwitch =
-		browserModes.includes('headed') &&
-		browserModes.some((mode) => mode !== 'headed');
 
 	useEffect(() => {
 		api<{ libraryDir: string | null; bitrate: number; keepHistory: boolean }>(
@@ -2115,47 +2132,24 @@ function SettingsPanel({
 			</div>
 
 			<div className="desk-card desk-settings-card">
-				{showSwitch ? (
-					<section className="desk-setting desk-switch-row">
-						<div className="desk-switch-text">
-							<label className="desk-subtitle" htmlFor="show-browser">
-								Show the browser window
-							</label>
-							<p className="desk-hint">
-								Watch a gate unlock and step in when it needs you. Off runs
-								downloads in the background.
-							</p>
-						</div>
-						<ToggleSwitch
-							id="show-browser"
-							checked={browserMode === 'headed'}
-							onChange={(on) => setBrowserMode(on ? 'headed' : hiddenMode)}
+				{browserModes.length > 1 && (
+					<section className="desk-setting">
+						<h2 className="desk-subtitle">Browser while downloading</h2>
+						<p className="desk-hint">
+							Hidden (headless) runs gates in the background. Visible opens the
+							browser so you can watch a gate and step in; some gates only work
+							this way. A download that fails hidden can be tried again visible.
+						</p>
+						<SegmentedControl
+							label="Browser while downloading"
+							value={browserMode}
+							onChange={setBrowserMode}
+							options={browserModes.map((mode) => ({
+								value: mode,
+								label: BROWSER_MODE_LABELS[mode] ?? mode,
+							}))}
 						/>
 					</section>
-				) : (
-					browserModes.length > 1 && (
-						<fieldset className="desk-setting">
-							<legend className="desk-subtitle">Queue browser</legend>
-							<p className="desk-hint">
-								A visible window lets you watch a gate and step in when it needs
-								you.
-							</p>
-							<div className="desk-segments">
-								{browserModes.map((mode) => (
-									<label key={mode} className="desk-segment">
-										<input
-											type="radio"
-											name="queue-browser"
-											value={mode}
-											checked={browserMode === mode}
-											onChange={() => setBrowserMode(mode)}
-										/>
-										{BROWSER_MODE_LABELS[mode] ?? mode}
-									</label>
-								))}
-							</div>
-						</fieldset>
-					)
 				)}
 
 				<section className="desk-setting desk-switch-row">

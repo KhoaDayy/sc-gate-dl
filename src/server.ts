@@ -1113,6 +1113,7 @@ function queueItem(job: Job) {
 		artworkUrl: job.track?.artworkUrl ?? null,
 		gateUrl: job.gateUrl,
 		stage: job.progress.stage,
+		browserMode: job.browserMode,
 		message: job.progress.message,
 		percent: job.progress.percent,
 		error: job.error ?? null,
