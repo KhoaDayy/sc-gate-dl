@@ -8,7 +8,8 @@
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const { createUpdates } = require('./updater.cjs');
 
 /** Printed by src/desktop.ts once the app is up, followed by its URL. */
 const READY = 'SC_GATE_DL_READY';
@@ -153,7 +154,11 @@ function createWindow() {
 		title: 'sc-gate-dl',
 		backgroundColor: BACKGROUND,
 		icon: path.join(__dirname, 'build', 'icon.png'),
-		webPreferences: { contextIsolation: true, sandbox: true },
+		webPreferences: {
+			contextIsolation: true,
+			sandbox: true,
+			preload: path.join(__dirname, 'preload.cjs'),
+		},
 	});
 	// Links to SoundCloud, releases and the like open in the default browser.
 	window.webContents.setWindowOpenHandler(({ url }) => {
@@ -171,6 +176,49 @@ function createWindow() {
 	window.loadURL(page('<h1>Starting sc-gate-dl</h1><p>One moment.</p>'));
 }
 
+/** Updates only for the installed app, never for a source checkout. */
+function loadUpdater() {
+	if (!app.isPackaged || process.env.SC_GATE_DL_NO_UPDATES) return null;
+	try {
+		const { autoUpdater } = require('electron-updater');
+		autoUpdater.logger = null;
+		return autoUpdater;
+	} catch (error) {
+		// Too early for the log file: the data folder may not exist yet.
+		console.error(`Update: ${error.message}`);
+		return null;
+	}
+}
+
+const updates = createUpdates({
+	updater: loadUpdater(),
+	send: (state) => {
+		if (window && !window.isDestroyed()) {
+			window.webContents.send('updates:changed', state);
+		}
+	},
+	beforeInstall: async () => {
+		stopping = true;
+		await stopServer();
+	},
+	log: (text) => log(text),
+});
+
+/** Only the app's own page may ask about updates. */
+function fromApp(event) {
+	return isAppUrl(event.senderFrame?.url ?? '');
+}
+
+ipcMain.handle('updates:state', (event) =>
+	fromApp(event) ? updates.state() : null,
+);
+ipcMain.handle('updates:check', (event) =>
+	fromApp(event) ? updates.check() : null,
+);
+ipcMain.handle('updates:install', (event) =>
+	fromApp(event) ? updates.install() : false,
+);
+
 if (!app.requestSingleInstanceLock()) {
 	app.quit();
 } else {
@@ -183,12 +231,14 @@ if (!app.requestSingleInstanceLock()) {
 		Menu.setApplicationMenu(null);
 		createWindow();
 		startServer();
+		updates.schedule();
 	});
 	app.on('window-all-closed', () => app.quit());
 	app.on('before-quit', (event) => {
 		if (stopping || !server) return;
 		event.preventDefault();
 		stopping = true;
-		void stopServer().finally(() => app.exit(0));
+		// Quit again once the server is gone, so a downloaded update installs.
+		void stopServer().finally(() => app.quit());
 	});
 }

@@ -59,10 +59,15 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 | **Done.** The island says what was undone, then goes back to the downloads. | **After a crash.** The app restarts the server by itself and says why it stopped; while it is gone, a message says it is reconnecting. |
 | ![Search with a track downloading](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |
 | **Search.** One track at a time, with its four steps. *Downloads* at the top goes back. | **Folded sidebar.** The sidebar starts folded to icons. The arrow at the top opens or folds it; the app remembers your choice. Folded, the search icon jumps to the link bar in the middle of Downloads; Ctrl+K still opens Search. |
+| ![Settings, Updates: downloading the new release, with its notes](images/desktop-update-downloading.jpg) | ![Settings, Updates: the new release ready, with Restart to update](images/desktop-update-ready.jpg) |
+| **Updating.** The installed app downloads a new release in the background and shows what changed in each release since yours. | **Ready.** *Restart to update* installs it and opens the app again; closing the app installs it too. Settings and logins stay. |
 
 ## 🎨 Look
 
-Warm paper: white cards on an off-white page, black pill buttons, and orange only where something moves forward (progress and the record). Corners come from one scale: 8px for tags, 12px for fields and rows, 20px for cards, 24px for dialogs, and full pills for buttons, chips and switches. A row inside a card is rounded by the card's radius minus its padding, so the corners line up.
+Warm paper: white cards on an off-white page, black pill buttons, and orange only where something moves forward (progress and the record). Behind the content, a soft orange light comes in from the top right and a paler peach from the bottom left; it stays put while the page scrolls.
+
+![Downloads on the warm page, lit orange from the top right](images/desktop-background.jpg)
+ Corners come from one scale: 8px for tags, 12px for fields and rows, 20px for cards, 24px for dialogs, and full pills for buttons, chips and switches. A row inside a card is rounded by the card's radius minus its padding, so the corners line up.
 
 ## ✨ Motion
 

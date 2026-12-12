@@ -38,6 +38,8 @@ import { resolveApiBase } from './apiBase';
 import {
 	type AppConfig,
 	type AppRelease,
+	type AppUpdates,
+	appUpdates,
 	type CleanupResult,
 	type ConfigField,
 	cleanupSummary,
@@ -50,15 +52,20 @@ import {
 	isQueueItemBusy,
 	type Logins,
 	loginView,
+	type NoteBlock,
+	type NoteInline,
 	newlyFinished,
 	type Playlist,
 	type LoginProvider as Provider,
 	parseLinks,
+	parseNotes,
 	type QueueItem,
 	queueGroup,
+	type ReleaseNote,
 	releaseStatus,
 	responseError,
 	runningLabel,
+	type UpdateState,
 } from './desktopApi';
 import { CommandButton } from './motion/CommandButton';
 import { CopyButton } from './motion/CopyButton';
@@ -251,6 +258,17 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		() => readStorage(OFFER_CLEANUP_KEY) !== 'false',
 	);
 	const queue = useQueue();
+	const showWhatsNew = useCallback(() => {
+		setView('settings');
+		window.setTimeout(
+			() =>
+				document
+					.getElementById('updates')
+					?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+			150,
+		);
+	}, []);
+	useUpdateToasts(showWhatsNew);
 	const [collapsed, setCollapsed] = useState(() => {
 		const stored = readStorage(NAV_COLLAPSED_KEY);
 		// Folded to icons until the user opens it; the choice is remembered.
@@ -532,6 +550,76 @@ async function tellNewRelease(): Promise<void> {
 	}
 }
 
+/** Restarts into a downloaded update; says so when it cannot. */
+async function installUpdate(updates: AppUpdates): Promise<void> {
+	try {
+		if (!(await updates.install())) {
+			toast.error('The update is not ready yet');
+		}
+	} catch (error) {
+		toast.error('Could not install the update', {
+			description: errorText(error),
+		});
+	}
+}
+
+/** The installed app's update state, kept current; null in a browser. */
+function useAppUpdates(): UpdateState | null {
+	const [state, setState] = useState<UpdateState | null>(null);
+	useEffect(() => {
+		const updates = appUpdates();
+		if (!updates) return;
+		let live = true;
+		void updates
+			.state()
+			.then((next) => {
+				if (live && next) setState(next);
+			})
+			.catch(() => {});
+		const stop = updates.onChange((next) => setState(next));
+		return () => {
+			live = false;
+			stop();
+		};
+	}, []);
+	return state;
+}
+
+/**
+ * The installed app downloads updates itself and says so once one is ready
+ * to install. In a browser, or when its download fails, the toast links to
+ * the release instead.
+ */
+function useUpdateToasts(onWhatsNew: () => void): void {
+	const update = useAppUpdates();
+	const bridge = useRef(appUpdates());
+	const fellBack = useRef(false);
+
+	useEffect(() => {
+		if (!bridge.current) void tellNewRelease();
+	}, []);
+
+	useEffect(() => {
+		const updates = bridge.current;
+		if (!updates || !update) return;
+		if (update.status === 'ready') {
+			toast.success(`sc-gate-dl ${update.version ?? 'update'} is ready`, {
+				id: RELEASE_TOAST,
+				description: 'Restart to install it. Your settings and logins stay.',
+				duration: Number.POSITIVE_INFINITY,
+				action: {
+					label: 'Restart',
+					onClick: () => void installUpdate(updates),
+				},
+				cancel: { label: "What's new", onClick: onWhatsNew },
+			});
+		} else if (update.status === 'error' && !fellBack.current) {
+			fellBack.current = true;
+			void tellNewRelease();
+		}
+	}, [update, onWhatsNew]);
+}
+
 function useQueue() {
 	const [items, setItems] = useState<QueueItem[]>([]);
 	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
@@ -560,7 +648,6 @@ function useQueue() {
 	// A crash before this window opened (the launcher restarted the server).
 	useEffect(() => {
 		void tellLastCrash();
-		void tellNewRelease();
 	}, []);
 
 	const busy = items.some((item) => isQueueItemBusy(item.stage));
@@ -1844,10 +1931,11 @@ function Accounts() {
 	);
 }
 
-/** The app's version, and the newest release on GitHub. */
+/** The app's version, its updates, and what changed. */
 function Updates() {
 	const [release, setRelease] = useState<AppRelease | null>(null);
 	const [checking, setChecking] = useState(false);
+	const update = useAppUpdates();
 
 	const check = useCallback(async (refresh: boolean) => {
 		setChecking(true);
@@ -1856,7 +1944,7 @@ function Updates() {
 				refresh ? '/api/app-release?refresh=1' : '/api/app-release',
 			);
 			setRelease(next);
-			if (!next.outdated) toast.dismiss(RELEASE_TOAST);
+			if (refresh) await appUpdates()?.check();
 		} catch (error) {
 			toast.error('Could not look for updates', {
 				description: errorText(error),
@@ -1870,33 +1958,61 @@ function Updates() {
 		void check(false);
 	}, [check]);
 
-	const status = releaseStatus(release);
-	const url = release?.outdated ? release.url : null;
+	const status = releaseStatus(release, update);
+	const updates = appUpdates();
+	const url = release?.url;
+	const notes = release?.notes ?? [];
+	const fresh = status.action === 'restart' || Boolean(release?.outdated);
 	return (
-		<section className="desk-setting desk-switch-row">
-			<div className="desk-switch-text">
-				<h2 className="desk-subtitle desk-account">
-					Updates
-					<span
-						className="desk-status"
-						data-group={release?.outdated ? 'active' : 'done'}
+		<>
+			<section className="desk-setting desk-switch-row" id="updates">
+				<div className="desk-switch-text">
+					<h2 className="desk-subtitle desk-account">
+						Updates
+						<span
+							className="desk-status"
+							data-group={
+								status.action === 'restart' || release?.outdated
+									? 'active'
+									: 'done'
+							}
+						>
+							<ScrambleText text={status.label} />
+						</span>
+					</h2>
+					<p className="desk-hint">{status.hint}</p>
+					{update?.status === 'downloading' && (
+						<div
+							className="desk-update-meter"
+							role="progressbar"
+							aria-label="Update download"
+							aria-valuemin={0}
+							aria-valuemax={100}
+							aria-valuenow={update.percent}
+						>
+							<span style={{ width: `${update.percent}%` }} />
+						</div>
+					)}
+				</div>
+				{status.action === 'restart' && updates ? (
+					<button
+						type="button"
+						className="btn-primary btn-small"
+						onClick={() => void installUpdate(updates)}
 					>
-						<ScrambleText text={status.label} />
-					</span>
-				</h2>
-				<p className="desk-hint">{status.hint}</p>
-			</div>
-			{url ? (
-				<button
-					type="button"
-					className="btn-primary btn-small"
-					onClick={() => openRelease(url)}
-				>
-					<Download />
-					Download {release?.latest}
-				</button>
-			) : (
-				release?.version && (
+						<RotateCcw />
+						Restart to update
+					</button>
+				) : status.action === 'download' && url ? (
+					<button
+						type="button"
+						className="btn-primary btn-small"
+						onClick={() => openRelease(url)}
+					>
+						<Download />
+						Download {release?.latest}
+					</button>
+				) : status.action === 'check' ? (
 					<button
 						type="button"
 						className="btn-secondary btn-small"
@@ -1907,9 +2023,115 @@ function Updates() {
 						<RotateCcw />
 						{checking ? 'Checking' : 'Check now'}
 					</button>
-				)
+				) : null}
+			</section>
+			{notes.length > 0 && (
+				<section className="desk-setting desk-release-notes">
+					<details open={fresh}>
+						<summary className="desk-subtitle">
+							{fresh ? "What's new" : `What's in ${release?.version}`}
+						</summary>
+						{notes.map((note) => (
+							<ReleaseNotes key={note.tag} note={note} />
+						))}
+					</details>
+				</section>
 			)}
-		</section>
+		</>
+	);
+}
+
+/** Parsed notes never reorder, so their position is a stable key. */
+function withKeys<T>(items: T[], prefix: string): { item: T; key: string }[] {
+	return items.map((item, index) => ({ item, key: `${prefix}-${index}` }));
+}
+
+function NoteText({ inline }: { inline: NoteInline[] }) {
+	return (
+		<>
+			{withKeys(inline, 'part').map(({ item: part, key }) => {
+				if (part.kind === 'bold') return <strong key={key}>{part.text}</strong>;
+				if (part.kind === 'code') return <code key={key}>{part.text}</code>;
+				if (part.kind === 'link') {
+					return (
+						<a
+							key={key}
+							className="desk-note-text-link"
+							href={part.href}
+							target="_blank"
+							rel="noreferrer"
+						>
+							{part.text}
+						</a>
+					);
+				}
+				return <span key={key}>{part.text}</span>;
+			})}
+		</>
+	);
+}
+
+/** One release's notes, from GitHub's Markdown, as plain elements. */
+function ReleaseNotes({ note }: { note: ReleaseNote }) {
+	const blocks = parseNotes(note.body);
+	const date = note.date
+		? new Date(note.date).toLocaleDateString(undefined, {
+				day: 'numeric',
+				month: 'short',
+				year: 'numeric',
+			})
+		: null;
+	// Consecutive items share one list.
+	const groups: (NoteBlock | NoteBlock[])[] = [];
+	for (const block of blocks) {
+		const last = groups.at(-1);
+		if (block.kind === 'item' && Array.isArray(last)) last.push(block);
+		else groups.push(block.kind === 'item' ? [block] : block);
+	}
+	return (
+		<article className="desk-note">
+			<h3 className="desk-note-title">
+				{note.url ? (
+					<a
+						className="desk-note-link"
+						href={note.url}
+						target="_blank"
+						rel="noreferrer"
+					>
+						{note.tag}
+					</a>
+				) : (
+					note.tag
+				)}
+				{date && <span className="desk-note-date">{date}</span>}
+			</h3>
+			{blocks.length === 0 && <p className="desk-hint">No notes.</p>}
+			{withKeys(groups, note.tag).map(({ item: group, key }) => {
+				if (Array.isArray(group)) {
+					return (
+						<ul key={key}>
+							{withKeys(group, key).map(({ item, key: itemKey }) => (
+								<li key={itemKey}>
+									<NoteText inline={item.inline} />
+								</li>
+							))}
+						</ul>
+					);
+				}
+				if (group.kind === 'heading') {
+					return (
+						<h4 key={key}>
+							<NoteText inline={group.inline} />
+						</h4>
+					);
+				}
+				return (
+					<p key={key}>
+						<NoteText inline={group.inline} />
+					</p>
+				);
+			})}
+		</article>
 	);
 }
 

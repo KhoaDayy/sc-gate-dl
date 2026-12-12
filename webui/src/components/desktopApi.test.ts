@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	appUpdates,
 	type ConfigField,
 	cleanupSummary,
 	configChanges,
@@ -10,11 +11,14 @@ import {
 	isPlaylistLink,
 	loginView,
 	newlyFinished,
+	parseInline,
 	parseLinks,
+	parseNotes,
 	type QueueItem,
 	queueGroup,
 	releaseStatus,
 	runningLabel,
+	type UpdateState,
 } from './desktopApi';
 
 describe('parseLinks', () => {
@@ -219,6 +223,7 @@ describe('releaseStatus', () => {
 		});
 		expect(status.label).toBe('v0.1.2 is out');
 		expect(status.hint).toContain('You have v0.1.1');
+		expect(status.action).toBe('download');
 	});
 
 	test('up to date, offline and from source read apart', () => {
@@ -233,5 +238,108 @@ describe('releaseStatus', () => {
 			'From source',
 		);
 		expect(releaseStatus(null).label).toBe('Checking');
+	});
+
+	const update = (patch: Partial<UpdateState>): UpdateState => ({
+		status: 'idle',
+		version: null,
+		percent: 0,
+		error: null,
+		...patch,
+	});
+	const outdated = {
+		version: 'v0.2.0',
+		latest: 'v0.2.1',
+		url: 'https://github.com/x/releases/tag/v0.2.1',
+		outdated: true,
+	};
+
+	test('the installed app downloads, then offers a restart', () => {
+		const downloading = releaseStatus(
+			outdated,
+			update({ status: 'downloading', version: 'v0.2.1', percent: 42 }),
+		);
+		expect(downloading.label).toBe('Downloading v0.2.1');
+		expect(downloading.hint).toStartWith('42%');
+		expect(downloading.action).toBe('none');
+		const ready = releaseStatus(
+			outdated,
+			update({ status: 'ready', version: 'v0.2.1', percent: 100 }),
+		);
+		expect(ready.label).toBe('v0.2.1 is ready');
+		expect(ready.action).toBe('restart');
+	});
+
+	test('a failed download falls back to the installer page', () => {
+		const status = releaseStatus(
+			outdated,
+			update({ status: 'error', error: 'HttpError: 404' }),
+		);
+		expect(status.action).toBe('download');
+		expect(status.hint).toContain('could not download here');
+		const current = releaseStatus(
+			{ ...outdated, latest: 'v0.2.0', outdated: false },
+			update({ status: 'error', error: 'offline' }),
+		);
+		expect(current.hint).toBe('Could not look for updates: offline');
+		expect(current.action).toBe('check');
+	});
+});
+
+test('appUpdates is the bridge the installed app gives the page', () => {
+	expect(appUpdates({})).toBe(null);
+	const updates = { state: async () => null };
+	expect(appUpdates({ scGateDlApp: { updates } })).toBe(updates as never);
+});
+
+describe('release notes', () => {
+	test('GitHub generated notes read as headings and items with short links', () => {
+		const blocks =
+			parseNotes(`<!-- Release notes generated using configuration in .github/release.yml -->
+
+## What's Changed
+### Fixed
+* Line up History by @KhoaDayy in https://github.com/KhoaDayy/sc-gate-dl/pull/15
+
+
+**Full Changelog**: https://github.com/KhoaDayy/sc-gate-dl/compare/v0.2.0...v0.2.1`);
+		// "What's Changed" is left out: Settings says "What's new" above it.
+		expect(blocks.map((b) => b.kind)).toEqual(['heading', 'item', 'para']);
+		expect(blocks[0]?.inline).toEqual([{ kind: 'text', text: 'Fixed' }]);
+		expect(blocks[1]?.inline).toEqual([
+			{ kind: 'text', text: 'Line up History by @KhoaDayy in ' },
+			{
+				kind: 'link',
+				text: '#15',
+				href: 'https://github.com/KhoaDayy/sc-gate-dl/pull/15',
+			},
+		]);
+		expect(blocks[2]?.inline).toEqual([
+			{ kind: 'bold', text: 'Full Changelog' },
+			{ kind: 'text', text: ': ' },
+			{
+				kind: 'link',
+				text: 'v0.2.0...v0.2.1',
+				href: 'https://github.com/KhoaDayy/sc-gate-dl/compare/v0.2.0...v0.2.1',
+			},
+		]);
+	});
+
+	test('hand-written notes: code, links, and no HTML or script links', () => {
+		expect(
+			parseInline(
+				'Run `sc-gate-dl-Setup.exe`, see [docs](https://example.com/d). <b>x</b> [bad](javascript:alert(1))',
+			),
+		).toEqual([
+			{ kind: 'text', text: 'Run ' },
+			{ kind: 'code', text: 'sc-gate-dl-Setup.exe' },
+			{ kind: 'text', text: ', see ' },
+			{ kind: 'link', text: 'docs', href: 'https://example.com/d' },
+			{ kind: 'text', text: '. <b>x</b> [bad](javascript:alert(1))' },
+		]);
+		expect(parseNotes('one\ntwo\n\nthree')).toEqual([
+			{ kind: 'para', inline: [{ kind: 'text', text: 'one two' }] },
+			{ kind: 'para', inline: [{ kind: 'text', text: 'three' }] },
+		]);
 	});
 });

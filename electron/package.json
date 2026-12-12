@@ -23,6 +23,8 @@
 		},
 		"files": [
 			"main.cjs",
+			"preload.cjs",
+			"updater.cjs",
 			"build/icon.png"
 		],
 		"extraResources": [
@@ -50,6 +52,16 @@
 		},
 		"linux": {
 			"target": "dir"
-		}
+		},
+		"publish": [
+			{
+				"provider": "github",
+				"owner": "KhoaDayy",
+				"repo": "sc-gate-dl"
+			}
+		]
+	},
+	"dependencies": {
+		"electron-updater": "6.8.11"
 	}
 }

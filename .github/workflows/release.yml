@@ -1,106 +1,136 @@
 name: Release
 
-# Publishing a release on GitHub builds the Windows app and attaches it.
+# Run this workflow from the Actions tab with a version (for example 0.2.1) to
+# check, build and publish a release: it runs CI, builds the Windows installer,
+# starts it once, then creates the vX.Y.Z release with notes generated from the
+# pull requests merged since the last release and attaches the installer with
+# latest.yml, which installed apps read to update themselves.
+# Leave the version empty to only build and test the installer.
+#
+# A release published by hand on GitHub still gets its installer attached.
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: Release tag to attach the build to (builds the branch this run starts on); leave empty to only build and test
+      version:
+        description: Version to release, like 0.2.1 (higher than the latest release). Empty to only build and test
         required: false
         default: ""
+      draft:
+        description: Create the release as a draft to edit its notes before publishing it
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      mode: ${{ steps.pick.outputs.mode }}
+      ref: ${{ steps.pick.outputs.ref }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A published release builds its tag; a manual run builds the branch it
-          # was started on and attaches that build to the given release.
-          ref: ${{ github.event.release.tag_name || github.sha }}
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build the app
-        run: bun run build:app bun-windows-x64
-        env:
-          SC_GATE_DL_VERSION: ${{ env.TAG }}
-
-      - name: Smoke test the app's server
-        shell: pwsh
-        run: |
-          $dir = "release/sc-gate-dl-windows-x64"
-          # Stand-ins for FFmpeg, which the server only looks up at start.
-          New-Item -ItemType Directory -Force fakebin | Out-Null
-          Set-Content fakebin/ffmpeg.cmd "@exit /b 0"
-          Set-Content fakebin/ffprobe.cmd "@exit /b 0"
-          $env:PATH = "$PWD\fakebin;$env:PATH"
-          # What the server writes goes here, not into the folder that ships.
-          $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\server-data"
-          $env:SC_GATE_DL_DESKTOP = "1"
-          $env:SC_GATE_DL_PORT = "3990"
-          $server = Start-Process -FilePath "$dir/sc-gate-dl.exe" -ArgumentList "--server" -PassThru -NoNewWindow
-          $ok = $false
-          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
-            Start-Sleep -Seconds 1
-            try {
-              $caps = Invoke-RestMethod http://127.0.0.1:3990/api/capabilities
-              $ok = $caps.desktop -eq $true
-            } catch {}
-          }
-          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
-          if (-not $ok) { throw "The packaged server did not answer" }
-
-      - name: Build the installer
-        working-directory: electron
-        shell: bash
-        run: |
-          npm ci --no-audit --no-fund
-          version="${TAG#v}"
-          npx electron-builder --win nsis --publish never -c.extraMetadata.version="${version:-0.0.0}"
-
-      - name: Smoke test the installed app
-        shell: pwsh
-        run: |
-          $env:PATH = "$PWD\fakebin;$env:PATH"
-          $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\app-data"
-          $app = Start-Process -FilePath "electron/dist/win-unpacked/sc-gate-dl.exe" -PassThru
-          $ok = $false
-          for ($i = 0; $i -lt 90 -and -not $ok; $i++) {
-            Start-Sleep -Seconds 1
-            try {
-              $page = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4321/
-              $caps = Invoke-RestMethod http://127.0.0.1:3000/api/capabilities
-              $ok = $page.StatusCode -eq 200 -and $caps.desktop -eq $true
-            } catch {}
-          }
-          taskkill /PID $app.Id /T /F | Out-Null
-          Get-Content "$env:SC_GATE_DL_DATA_DIR\sc-gate-dl.log" -ErrorAction SilentlyContinue
-          if (-not $ok) { throw "The app did not start its server" }
-
-      - name: Keep the installer as a run artifact
-        if: env.TAG == ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: sc-gate-dl-setup
-          path: electron/dist/sc-gate-dl-Setup-*.exe
-
-      - name: Attach to the release
-        if: env.TAG != ''
+      - name: Pick the tag
+        id: pick
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: |
-          gh release upload "$TAG" electron/dist/sc-gate-dl-Setup-*.exe --clobber
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          if [ "$EVENT" = "release" ]; then
+            # A release this workflow created as a draft already has its
+            # installer when it is published; build only for one made by hand.
+            assets=$(gh api "repos/$repo/releases/tags/$RELEASE_TAG" --jq '[.assets[].name | select(startswith("sc-gate-dl-Setup-"))] | length')
+            if [ "$assets" != "0" ]; then mode=skip; else mode=attach; fi
+            echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+            echo "ref=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+            echo "mode=$mode" >> "$GITHUB_OUTPUT"
+            echo "Release $RELEASE_TAG: $mode"
+            exit 0
+          fi
+
+          echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          version="${VERSION#v}"
+          if [ -z "$version" ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "mode=test" >> "$GITHUB_OUTPUT"
+            echo "No version: build and test only"
+            exit 0
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 0.2.1, got '$VERSION'"
+            exit 1
+          fi
+          tag="v$version"
+          if gh api "repos/$repo/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::$tag already exists. Pick a higher version"
+            exit 1
+          fi
+          latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -n "$latest" ]; then
+            top=$(printf '%s\n%s\n' "${latest#v}" "$version" | sort -V | tail -n1)
+            if [ "$top" != "$version" ]; then
+              echo "::error::$tag is not higher than the latest release $latest, so installed apps would not see it as an update"
+              exit 1
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "mode=create" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag (latest: ${latest:-none})"
+
+  checks:
+    needs: version
+    if: needs.version.outputs.mode != 'skip'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [version, checks]
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      ref: ${{ needs.version.outputs.ref }}
+
+  publish:
+    needs: [version, build]
+    if: needs.version.outputs.mode == 'create' || needs.version.outputs.mode == 'attach'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the installer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sc-gate-dl-setup
+          path: dist
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          MODE: ${{ needs.version.outputs.mode }}
+          DRAFT: ${{ inputs.draft }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "create" ]; then
+            flags=()
+            if [ "$DRAFT" = "true" ]; then flags+=(--draft); fi
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$TAG" --generate-notes "${flags[@]}"
+          else
+            gh release upload "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[].name)'

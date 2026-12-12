@@ -4,6 +4,28 @@
 	min-height: 100svh;
 }
 
+/* Warm light on the page: the accent glows in from the top right, a softer
+   peach from the bottom left. It stays put while the page scrolls, starts at
+   the sidebar's edge as the sidebar folds, and sits under everything. */
+.desk::before {
+	position: fixed;
+	inset: 0 0 0 var(--desk-nav, 248px);
+	z-index: -1;
+	pointer-events: none;
+	content: "";
+	background:
+		radial-gradient(
+			900px 520px at 88% -8%,
+			color-mix(in srgb, var(--accent) 13%, transparent),
+			transparent 65%
+		),
+		radial-gradient(
+			800px 480px at 6% 108%,
+			color-mix(in srgb, #ffaa6e 14%, transparent),
+			transparent 65%
+		);
+}
+
 .desk-search,
 .desk-main {
 	margin-left: var(--desk-nav, 248px);
@@ -772,4 +794,95 @@ ol.desk-card.desk-list {
 	margin: 0;
 	font-size: 0.8125rem;
 	color: var(--accent-ink);
+}
+
+/* Updates: the download's progress and the release notes */
+.desk-update-meter {
+	width: 240px;
+	height: 4px;
+	margin-top: 8px;
+	overflow: hidden;
+	background: var(--surface-raised);
+	border-radius: var(--radius-pill);
+}
+
+.desk-update-meter > span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	border-radius: inherit;
+	transition: width var(--transition-fast);
+}
+
+.desk-release-notes {
+	align-items: stretch;
+}
+
+.desk-release-notes summary {
+	cursor: pointer;
+}
+
+.desk-note {
+	margin-top: 16px;
+	font-size: 0.875rem;
+	color: var(--type-soft);
+}
+
+.desk-note + .desk-note {
+	padding-top: 16px;
+	border-top: 1px solid var(--hairline);
+}
+
+.desk-note-title {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin: 0 0 8px;
+	font-size: 0.9375rem;
+	font-weight: 500;
+	color: var(--type);
+}
+
+.desk-note-link {
+	text-decoration: none;
+}
+
+.desk-note-date {
+	font-size: 0.8125rem;
+	font-weight: 400;
+	color: var(--type-soft);
+}
+
+.desk-note h4 {
+	margin: 12px 0 4px;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--type);
+}
+
+.desk-note p {
+	margin: 4px 0;
+}
+
+.desk-note ul {
+	margin: 4px 0;
+	padding-left: 20px;
+	list-style: disc;
+}
+
+.desk-note li + li {
+	margin-top: 4px;
+}
+
+.desk-note code {
+	padding: 0 4px;
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	background: var(--surface-raised);
+	border-radius: var(--radius-xs);
+}
+
+.desk-note-link,
+.desk-note-text-link {
+	color: var(--type);
 }

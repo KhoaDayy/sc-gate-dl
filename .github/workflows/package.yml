@@ -1,0 +1,31 @@
+name: Package
+
+# A pull request that touches the app, its build or the installer builds the
+# Windows installer and starts it once, so a release does not find out first.
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "electron/**"
+      - "tools/**"
+      - "src/app.ts"
+      - "src/appPaths.ts"
+      - "src/desktop.ts"
+      - "src/server.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/build-windows.yml"
+      - ".github/workflows/package.yml"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    uses: ./.github/workflows/build-windows.yml
