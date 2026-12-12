@@ -11,6 +11,7 @@ import {
 	parseLinks,
 	type QueueItem,
 	queueGroup,
+	runningLabel,
 } from './desktopApi';
 
 describe('parseLinks', () => {
@@ -151,5 +152,15 @@ describe('cleanupSummary', () => {
 				deletedReposts: 0,
 			}),
 		).toBeNull();
+	});
+});
+
+describe('runningLabel', () => {
+	test('names the step, not just downloading', () => {
+		expect(runningLabel('handling_gates')).toBe('Getting the link');
+		expect(runningLabel('fetching_track')).toBe('Reading the track');
+		expect(runningLabel('downloading')).toBe('Downloading');
+		expect(runningLabel('processing_audio')).toBe('Converting');
+		expect(runningLabel('something_new')).toBe('Working');
 	});
 });

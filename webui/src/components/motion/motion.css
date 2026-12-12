@@ -1654,6 +1654,15 @@
 	animation: isl-spin 800ms linear infinite;
 }
 
+.isl-spin-lg {
+	width: 26px;
+	height: 26px;
+	margin: 0 3px;
+	border-width: 2.5px;
+	border-color: rgb(255 255 255 / 18%);
+	border-top-color: var(--accent);
+}
+
 @keyframes isl-spin {
 	to {
 		rotate: 360deg;

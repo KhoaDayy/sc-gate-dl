@@ -248,3 +248,21 @@ export function newlyFinished(
 		})
 		.map((item) => item.id);
 }
+
+const RUNNING_LABELS: Record<string, string> = {
+	pending: 'Waiting to start',
+	queued: 'Waiting to start',
+	fetching_track: 'Reading the track',
+	waiting_bandcamp_track: 'Finding it on Bandcamp',
+	initializing_browser: 'Opening the browser',
+	preparing_logins: 'Signing in',
+	handling_gates: 'Getting the link',
+	downloading: 'Downloading',
+	processing_audio: 'Converting',
+	cancelling: 'Cancelling',
+};
+
+/** What a running download is doing, for the island. */
+export function runningLabel(stage: QueueStage): string {
+	return RUNNING_LABELS[stage] ?? 'Working';
+}

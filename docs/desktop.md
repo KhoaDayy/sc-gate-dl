@@ -35,7 +35,7 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 
 ![Adding a link: the bar in the middle, the bar riding up, the download under it](images/desktop-add-motion.jpg)
 
-**Adding a link.** The headline folds away, the bar rides up and the download rises in under it. The black island at the top follows your downloads from any section: *Ready*, a progress ring while something downloads, a track that needs a gate link (click it to go there), and how many were saved.
+**Adding a link.** The headline folds away, the bar rides up and the download rises in under it. The black island at the top follows your downloads from any section: the step a download is on (*Reading the track*, *Getting the link*, *Downloading* with its percent, *Converting*), a track that needs a gate link (click it to go there), and how many were saved.
 
 | | |
 | --- | --- |
@@ -49,6 +49,8 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 | **Checking tags.** The promo text is already gone; *Undo cleanup* puts it back, *Save* writes the tags and moves the file into the library. | **Tags and account cleanup in Settings.** Turn the tag check off to save straight away. Hold *Hold to clean up* to clean the gates' SoundCloud account. |
 | ![Accounts: signed out, waiting for the browser window, signed in](images/desktop-accounts.jpg) | ![The island after a download: Clean up this track?](images/desktop-island-cleanup.jpg) |
 | **Accounts.** Signed out, then waiting while you sign in in the browser window, then signed in. | **Cleaning up one track.** When a download finishes, the island asks. *Clean up* unfollows the artist (and anyone else that gate followed), unlikes the track and deletes its repost and your comment on it; *Keep* leaves them. |
+| ![The island naming each step: reading the track, getting the link, downloading, converting](images/desktop-island-steps.jpg) | |
+| **Each step.** While a download runs, the island says which step it is on and morphs to the next one. | |
 | ![The island: Track cleaned up](images/desktop-island-cleaned.jpg) | ![A message after the server restarted](images/desktop-crash-notice.jpg) |
 | **Done.** The island says what was undone, then goes back to the downloads. | **After a crash.** The app restarts the server by itself and says why it stopped; while it is gone, a message says it is reconnecting. |
 | ![Search with a track downloading](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |

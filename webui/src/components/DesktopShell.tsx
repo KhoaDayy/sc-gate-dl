@@ -52,6 +52,7 @@ import {
 	type QueueItem,
 	queueGroup,
 	responseError,
+	runningLabel,
 } from './desktopApi';
 import { CommandButton } from './motion/CommandButton';
 import { CopyButton } from './motion/CopyButton';
@@ -738,26 +739,32 @@ function StatusIsland({
 			),
 		};
 	} else if (lead) {
-		const percent = Math.round(
-			running.reduce((sum, item) => sum + item.percent, 0) / running.length,
-		);
-		label = `Downloading ${running.length}, ${percent}%. Open downloads`;
+		// The island names the step the first download is on, and morphs as
+		// it moves on: reading the track, getting the link, downloading.
+		const step = runningLabel(lead.stage);
+		const downloading = lead.stage === 'downloading';
+		const percent = Math.round(lead.percent);
+		const more = running.length - 1;
+		label = `${step}${downloading ? `, ${percent}%` : ''}: ${lead.title ?? lead.soundcloudUrl}${more ? `, and ${more} more` : ''}. Open downloads`;
 		shape = {
-			key: 'running',
-			width: 300,
+			key: `running-${lead.stage}`,
+			width: downloading ? 300 : 280,
 			height: 56,
 			content: (
 				<span className="isl-row">
-					<ProgressRing value={percent} />
+					{downloading ? (
+						<ProgressRing value={percent} />
+					) : (
+						<span className="isl-spin isl-spin-lg" aria-hidden="true" />
+					)}
 					<span className="isl-text">
-						<span className="isl-title">
-							{running.length === 1
-								? 'Downloading'
-								: `Downloading ${running.length}`}
+						<span className="isl-title">{step}</span>
+						<span className="isl-sub">
+							{lead.title ?? lead.soundcloudUrl}
+							{more > 0 && ` · ${more} more`}
 						</span>
-						<span className="isl-sub">{lead.title ?? lead.soundcloudUrl}</span>
 					</span>
-					<span className="isl-pct">{percent}%</span>
+					{downloading && <span className="isl-pct">{percent}%</span>}
 				</span>
 			),
 		};
