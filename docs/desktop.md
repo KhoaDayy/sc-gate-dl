@@ -6,7 +6,7 @@
 bun run app
 ```
 
-![Downloads in the desktop app: what needs you, what is running and what is done](images/desktop-download.jpg)
+![Downloads in the desktop app: one link bar in the middle of the page](images/desktop-launch.jpg)
 
 The first run installs the Web UI's packages and builds it, which takes a minute. Later runs rebuild only when the Web UI's files changed.
 
@@ -24,7 +24,7 @@ This puts an **sc-gate-dl** shortcut on your desktop. Double-click it to open th
 
 | Section | What it does |
 | --- | --- |
-| Downloads | Paste track or playlist links, one per line, and each track downloads by itself into the library folder. A playlist link on its own opens its tracks, so you tick the ones you want. The list is split into *Needs you* (a missing gate link, a failed download), *Running* and *Done*. |
+| Downloads | One link bar in the middle of the page. Paste track or playlist links and press Enter: the bar rides up to the top and each track rises in under it as a card, downloading by itself into the library folder. A playlist link on its own opens its tracks, so you tick the ones you want. Cards that need you (a missing gate link, a failed download) come first; click a card to open its details and actions. |
 | History | Every finished download, saved or failed, with search. Show a file in its folder, or try a failed one again. |
 | Settings | The library folder, the format and bitrate for downloads, whether the browser window shows, and whether history is kept. |
 | Search | The Web UI: search SoundCloud or paste one track, unlock it, check the tags, save it. Open it with the search box at the top of the sidebar or Ctrl+K. Sign-in and account cleanup are in its menu. |
@@ -33,8 +33,14 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 
 ## 🖼️ What it looks like
 
+![Adding a link: the bar in the middle, the bar riding up, the download under it](images/desktop-add-motion.jpg)
+
+**Adding a link.** The headline folds away, the bar rides up and the download rises in under it. The black island at the top follows your downloads from any section: *Ready*, a progress ring while something downloads, a track that needs a gate link (click it to go there), and how many were saved.
+
 | | |
 | --- | --- |
+| ![Downloads: what needs you, what is running and what is done](images/desktop-download.jpg) | ![The status island](images/desktop-island-compare.jpg) |
+| **Downloads.** A track that needs a gate link opens by itself, with the field to paste it. | **The island, next to the reference it was measured against** (left), frame by frame. |
 | ![A playlist's tracks with checkboxes](images/desktop-playlist.jpg) | ![Playlist tracks as cards to swipe](images/desktop-playlist-cards.jpg) |
 | **A playlist, List view.** Tick the tracks you want; the count on the button rolls as you go. | **A playlist, Cards view.** Swipe right or press → to add a track, left or ← to skip. |
 | ![History](images/desktop-history.jpg) | ![Settings with the format picker, bitrate slider and switches](images/desktop-settings.jpg) |
@@ -48,7 +54,7 @@ Warm paper: white cards on an off-white page, black pill buttons, and orange onl
 
 ## ✨ Motion
 
-The moving parts are rebuilt from [DesignBookmark's Motion Studies](https://designbookmark.com/motion) (MIT), with the same spring stiffness, in the app's colors and font: sidebar collapse, weight wave title, command button, springy input, loading to success, copy button, jelly slider, swipe deck, rubber dock, toggle switch, step progress, tab pill, segmented control, checkbox, hold button and odometer. They share one small spring engine in `webui/src/components/motion/springs.ts`. No spring is damped below a ratio of 0.7, so things overshoot by a few percent at most instead of bouncing. With *reduce motion* turned on in the system, every spring settles without any overshoot.
+The moving parts are rebuilt from [DesignBookmark's Motion Studies](https://designbookmark.com/motion) (MIT), with the same spring stiffness, in the app's colors and font: prompt box (the link bar), word roll (the headline), expand card (each download), dynamic menu (cards and sections rising in one after another), scramble text (status words and messages), roll links (the sidebar labels on hover), sidebar collapse, weight wave title, command button, springy input, loading to success, copy button, jelly slider, swipe deck, rubber dock, toggle switch, step progress, tab pill, segmented control, checkbox, hold button and odometer. The status island remakes their *Morph island*, whose source is not public: its sizes and timing were measured from the preview video frame by frame, and it reaches each size within one frame (33 ms) of the original. They share one small spring engine in `webui/src/components/motion/springs.ts`. No spring is damped below a ratio of 0.7, so things overshoot by a few percent at most instead of bouncing. With *reduce motion* turned on in the system, every spring settles without any overshoot.
 
 The last five were checked with [reanimate](https://github.com/niazmorshed2007/reanimate): each original and its rebuild were recorded on the same virtual clock and compared frame by frame, until position, overshoot, settle time and stagger matched.
 

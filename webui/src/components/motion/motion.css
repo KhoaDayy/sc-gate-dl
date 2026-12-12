@@ -1543,3 +1543,361 @@
 	line-height: 1;
 	will-change: transform, opacity;
 }
+
+/* ---------- Morph island ---------- */
+.isl {
+	position: relative;
+	display: block;
+	width: 126px;
+	height: 36px;
+	padding: 0;
+	overflow: hidden;
+	color: #fff;
+	text-align: left;
+	background: var(--primary);
+	border: 0;
+	border-radius: 18px;
+	box-shadow: var(--shadow-float);
+	cursor: pointer;
+	will-change: width, height;
+}
+
+.isl:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 3px;
+}
+
+.isl-layer {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	will-change: opacity, filter;
+}
+
+.isl-row {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: 0 10px;
+}
+
+.isl-small {
+	justify-content: center;
+	gap: 8px;
+	padding: 0 14px;
+	font-size: 0.8125rem;
+	font-weight: 500;
+}
+
+.isl-row .desk-art {
+	--row-art: 36px;
+	border-radius: 50%;
+}
+
+.isl-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.25;
+}
+
+.isl-title {
+	overflow: hidden;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.isl-sub {
+	overflow: hidden;
+	font-size: 0.75rem;
+	color: rgb(255 255 255 / 55%);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.isl-pct {
+	flex: none;
+	padding-right: 6px;
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--accent);
+}
+
+.isl-go {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	color: var(--type);
+	background: #fff;
+	border-radius: 50%;
+}
+
+.isl-go .lucide {
+	width: 16px;
+	height: 16px;
+}
+
+.isl-ring {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	transform: rotate(-90deg);
+}
+
+.isl-ring circle {
+	fill: none;
+	stroke: rgb(255 255 255 / 16%);
+	stroke-width: 3;
+}
+
+.isl-ring .isl-ring-on {
+	stroke: var(--accent);
+	stroke-linecap: round;
+	transition: stroke-dashoffset 400ms var(--ease-out);
+}
+
+.isl-check {
+	width: 14px;
+	height: 14px;
+	color: #4ade80;
+}
+
+.isl-fail {
+	color: #ff9b85;
+}
+
+.isl-dot {
+	width: 6px;
+	height: 6px;
+	background: rgb(255 255 255 / 45%);
+	border-radius: 50%;
+}
+
+.isl-idle {
+	color: rgb(255 255 255 / 70%);
+}
+
+/* ---------- Word roll ---------- */
+.wroll {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.26em;
+	white-space: nowrap;
+}
+
+.wroll-lead {
+	color: var(--type-soft);
+}
+
+.wroll-slot {
+	position: relative;
+	display: block;
+	height: 1.25em;
+	line-height: 1.25;
+	color: var(--type);
+	clip-path: inset(0 -0.5em);
+}
+
+.wroll-word {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+}
+
+.wroll-ch {
+	display: inline-block;
+	white-space: pre;
+	will-change: transform, opacity;
+}
+
+/* ---------- Roll text ---------- */
+.roll {
+	display: inline-flex;
+}
+
+.roll-ch {
+	display: inline-block;
+	height: 1.25em;
+	overflow: hidden;
+	line-height: 1.25;
+	white-space: pre;
+}
+
+.roll-in {
+	display: flex;
+	flex-direction: column;
+	will-change: transform;
+}
+
+.roll-in i {
+	height: 1.25em;
+	font-style: normal;
+}
+
+/* ---------- Prompt box ---------- */
+.pbox {
+	width: 100%;
+	padding: 10px 10px 10px 20px;
+	background: var(--surface);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--shadow-card);
+	transition:
+		border-color 150ms var(--ease-out),
+		box-shadow 150ms var(--ease-out);
+}
+
+.pbox:focus-within {
+	border-color: var(--rule);
+	box-shadow: var(--shadow-float);
+}
+
+.pbox-status {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 0;
+	overflow: hidden;
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	color: var(--type-soft);
+	white-space: nowrap;
+	opacity: 0;
+}
+
+.pbox-mark {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	background: var(--accent);
+	border-radius: 50%;
+	transition: background-color 250ms ease;
+}
+
+.pbox-status[data-tone="done"] .pbox-mark {
+	background: var(--success);
+}
+
+.pbox-status[data-tone="error"] {
+	color: var(--error);
+}
+
+.pbox-status[data-tone="error"] .pbox-mark {
+	background: var(--error);
+}
+
+.pbox-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 10px;
+}
+
+.pbox-field {
+	flex: 1;
+	min-width: 0;
+	height: 24px;
+	margin: 0 0 10px;
+	padding: 0;
+	overflow: hidden;
+	font: inherit;
+	font-size: 1rem;
+	line-height: 24px;
+	color: var(--type);
+	background: none;
+	border: 0;
+	outline: none;
+	resize: none;
+}
+
+.pbox-field::placeholder {
+	color: var(--type-soft);
+	opacity: 0.8;
+}
+
+.pbox-send {
+	position: relative;
+	flex: none;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	color: var(--type-soft);
+	background: var(--object);
+	border: 0;
+	border-radius: 50%;
+	cursor: pointer;
+	transition:
+		background-color 200ms ease,
+		color 200ms ease;
+}
+
+.pbox-send[data-ready] {
+	color: var(--on-primary);
+	background: var(--primary);
+}
+
+.pbox-send[data-ready]:hover {
+	background: var(--primary-hover);
+}
+
+.pbox-send:disabled {
+	cursor: default;
+}
+
+.pbox-send:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.pbox-send i {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	will-change: transform;
+}
+
+.pbox-send .lucide {
+	width: 18px;
+	height: 18px;
+}
+
+.pbox-ring span {
+	width: 16px;
+	height: 16px;
+	border: 2px solid rgb(255 255 255 / 30%);
+	border-top-color: #fff;
+	border-radius: 50%;
+	animation: pbox-spin 700ms linear infinite;
+}
+
+@keyframes pbox-spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+/* ---------- Expand ---------- */
+.xpand {
+	overflow: hidden;
+}
+
+.xpand-in {
+	will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pbox-ring span {
+		animation-duration: 2s;
+	}
+}

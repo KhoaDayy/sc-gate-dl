@@ -1,5 +1,8 @@
 import {
 	ArrowLeft,
+	ArrowRight,
+	Check,
+	ChevronDown,
 	Download,
 	FolderOpen,
 	History,
@@ -14,7 +17,9 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
+	useRef,
 	useState,
 } from 'react';
 import { toast } from 'sonner';
@@ -36,6 +41,7 @@ import {
 import { CommandButton } from './motion/CommandButton';
 import { CopyButton } from './motion/CopyButton';
 import { JellySlider } from './motion/JellySlider';
+import { RollText } from './motion/RollText';
 import { RubberDock } from './motion/RubberDock';
 import { SidebarNav } from './motion/SidebarNav';
 import { SpringyInput } from './motion/SpringyInput';
@@ -43,12 +49,19 @@ import { SubmitButton } from './motion/SubmitButton';
 import { SwipeDeck } from './motion/SwipeDeck';
 import { WeightWave } from './motion/WeightWave';
 import './DesktopShell.css';
+import { Expand, Rise, useStaggerIn } from './motion/Expand';
 import { HoldButton } from './motion/HoldButton';
+import { type IslandShape, MorphIsland } from './motion/MorphIsland';
 import { Odometer } from './motion/Odometer';
+import { PromptBox } from './motion/PromptBox';
+import { ScrambleText } from './motion/ScrambleText';
 import { SegmentedControl } from './motion/SegmentedControl';
 import { SpringCheckbox } from './motion/SpringCheckbox';
+import { clamp, S, settle, step } from './motion/springs';
 import { TabPill } from './motion/TabPill';
 import { ToggleSwitch } from './motion/ToggleSwitch';
+import { useMotion } from './motion/useMotion';
+import { WordRoll } from './motion/WordRoll';
 import './motion/motion.css';
 
 const API_BASE = resolveApiBase(
@@ -211,15 +224,20 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	};
 
 	const enqueue = useCallback(
-		async (links: string[]) => {
+		async (links: string[], quiet = false): Promise<number> => {
 			let added = 0;
-			const toastId = toast.loading(
-				links.length === 1 ? 'Adding 1 track' : `Adding ${links.length} tracks`,
-			);
+			const toastId = quiet
+				? undefined
+				: toast.loading(
+						links.length === 1
+							? 'Adding 1 track'
+							: `Adding ${links.length} tracks`,
+					);
 			for (const [index, link] of links.entries()) {
-				toast.loading(`Adding ${index + 1} of ${links.length}`, {
-					id: toastId,
-				});
+				if (toastId !== undefined)
+					toast.loading(`Adding ${index + 1} of ${links.length}`, {
+						id: toastId,
+					});
 				try {
 					await postJson('/api/job', {
 						soundcloudUrl: link,
@@ -234,12 +252,14 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 				}
 				void queue.refresh();
 			}
-			toast.success(
-				added === links.length
-					? `Added ${added} to downloads`
-					: `Added ${added} of ${links.length} to downloads`,
-				{ id: toastId },
-			);
+			if (toastId !== undefined)
+				toast.success(
+					added === links.length
+						? `Added ${added} to downloads`
+						: `Added ${added} of ${links.length} to downloads`,
+					{ id: toastId },
+				);
+			return added;
 		},
 		[format, settings.browserMode, queue.refresh],
 	);
@@ -299,10 +319,16 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						onClick={() => void revealInFolder(null)}
 					>
 						<FolderOpen />
-						<span className="nav-lb">Library folder</span>
+						<span className="nav-lb">
+							<RollText text="Library folder" />
+						</span>
 					</button>
 				}
 			/>
+
+			<div className="desk-island">
+				<StatusIsland items={visible} onOpen={() => setView('downloads')} />
+			</div>
 
 			{/* The Web UI stays mounted, so a download keeps going on other views. */}
 			<div className="desk-search" hidden={view !== 'search'}>
@@ -325,7 +351,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						<DownloadsPanel
 							queue={queue}
 							browserMode={settings.browserMode}
-							onAdd={enqueue}
+							onAdd={(links) => enqueue(links, true)}
 						/>
 					)}
 					{view === 'history' && (
@@ -395,6 +421,130 @@ function PanelHeader({
 	);
 }
 
+/** The island at the top: what the downloads are doing, from anywhere. */
+function StatusIsland({
+	items,
+	onOpen,
+}: {
+	items: QueueItem[];
+	onOpen: () => void;
+}) {
+	const needs = items.filter((item) => queueGroup(item.stage) === 'needs-you');
+	const running = items.filter((item) => isQueueItemBusy(item.stage));
+	const done = items.filter((item) => queueGroup(item.stage) === 'done');
+	const failed = items.filter((item) => queueGroup(item.stage) === 'failed');
+
+	let shape: IslandShape;
+	let label: string;
+	const first = needs[0];
+	const lead = running[0];
+	if (first) {
+		label = `${needs.length} need${needs.length === 1 ? 's' : ''} a gate link. Open downloads`;
+		shape = {
+			key: 'needs',
+			width: 320,
+			height: 56,
+			content: (
+				<span className="isl-row">
+					<Artwork url={first.artworkUrl} />
+					<span className="isl-text">
+						<span className="isl-title">
+							{needs.length === 1
+								? 'Needs a gate link'
+								: `${needs.length} need gate links`}
+						</span>
+						<span className="isl-sub">
+							{first.title ?? first.soundcloudUrl}
+						</span>
+					</span>
+					<span className="isl-go" aria-hidden="true">
+						<ArrowRight />
+					</span>
+				</span>
+			),
+		};
+	} else if (lead) {
+		const percent = Math.round(
+			running.reduce((sum, item) => sum + item.percent, 0) / running.length,
+		);
+		label = `Downloading ${running.length}, ${percent}%. Open downloads`;
+		shape = {
+			key: 'running',
+			width: 300,
+			height: 56,
+			content: (
+				<span className="isl-row">
+					<ProgressRing value={percent} />
+					<span className="isl-text">
+						<span className="isl-title">
+							{running.length === 1
+								? 'Downloading'
+								: `Downloading ${running.length}`}
+						</span>
+						<span className="isl-sub">{lead.title ?? lead.soundcloudUrl}</span>
+					</span>
+					<span className="isl-pct">{percent}%</span>
+				</span>
+			),
+		};
+	} else if (done.length || failed.length) {
+		label = `${done.length} saved${failed.length ? `, ${failed.length} failed` : ''}. Open downloads`;
+		shape = {
+			key: 'done',
+			width: failed.length ? 236 : 168,
+			height: 36,
+			content: (
+				<span className="isl-row isl-small">
+					<Check className="isl-check" aria-hidden="true" />
+					<span className="isl-title">{done.length} saved</span>
+					{failed.length > 0 && (
+						<span className="isl-fail">{failed.length} failed</span>
+					)}
+				</span>
+			),
+		};
+	} else {
+		label = 'Nothing downloading';
+		shape = {
+			key: 'idle',
+			width: 126,
+			height: 36,
+			content: (
+				<span className="isl-row isl-small">
+					<span className="isl-dot" aria-hidden="true" />
+					<span className="isl-idle">Ready</span>
+				</span>
+			),
+		};
+	}
+	return <MorphIsland shape={shape} label={label} onClick={onOpen} />;
+}
+
+function ProgressRing({ value }: { value: number }) {
+	const r = 13;
+	const c = 2 * Math.PI * r;
+	return (
+		<svg className="isl-ring" viewBox="0 0 32 32" aria-hidden="true">
+			<circle cx="16" cy="16" r={r} />
+			<circle
+				cx="16"
+				cy="16"
+				r={r}
+				className="isl-ring-on"
+				strokeDasharray={c}
+				strokeDashoffset={c * (1 - value / 100)}
+			/>
+		</svg>
+	);
+}
+
+const HERO_WORDS = ['tracks', 'playlists', 'free downloads', 'gated tracks'];
+
+/**
+ * Downloads: one link bar in the middle of the page. Once something is
+ * added, the bar rides up to the top (280/22), the headline folds away, and
+ * the downloads rise in under it one after another. Cleared, it slides back.
+ */
 function DownloadsPanel({
 	queue,
 	browserMode,
@@ -402,10 +552,14 @@ function DownloadsPanel({
 }: {
 	queue: Queue;
 	browserMode: string;
-	onAdd: (links: string[]) => Promise<void>;
+	onAdd: (links: string[]) => Promise<number>;
 }) {
 	const [text, setText] = useState('');
 	const [adding, setAdding] = useState(false);
+	const [said, setSaid] = useState<{
+		text: string;
+		tone?: 'done' | 'error';
+	} | null>(null);
 	const [playlist, setPlaylist] = useState<Playlist | null>(null);
 	const links = useMemo(() => parseLinks(text), [text]);
 	const playlists = links.filter(isPlaylistLink);
@@ -414,6 +568,10 @@ function DownloadsPanel({
 	const visible = queue.items
 		.filter((item) => !queue.hidden.has(item.id))
 		.reverse();
+	const order = { 'needs-you': 0, failed: 0, active: 1, done: 2 } as const;
+	const sorted = [...visible].sort(
+		(a, b) => order[queueGroup(a.stage)] - order[queueGroup(b.stage)],
+	);
 	const needsYou = visible.filter((item) => {
 		const group = queueGroup(item.stage);
 		return group === 'needs-you' || group === 'failed';
@@ -424,6 +582,49 @@ function DownloadsPanel({
 		const group = queueGroup(item.stage);
 		return group === 'done' || group === 'failed';
 	});
+	const docked = visible.length > 0 || playlist !== null;
+
+	// The stage: 0 = the bar in the middle, 1 = at the top.
+	const stage = useRef<HTMLElement>(null);
+	const flow = useRef<HTMLDivElement>(null);
+	const hero = useRef<HTMLDivElement>(null);
+	const title = useRef<HTMLDivElement>(null);
+	const dock = useRef(S(docked ? 1 : 0, 280, 22));
+	const pokeDock = useMotion(
+		(dt) => step(dock.current, dt),
+		() => {
+			const d = dock.current.x;
+			const t = title.current;
+			const natural = t?.scrollHeight ?? 0;
+			const fold = clamp(d, 0, 1);
+			if (t) {
+				t.style.height =
+					fold === 0 ? '' : `${(natural * (1 - fold)).toFixed(2)}px`;
+				t.style.opacity = clamp(1 - d * 1.6, 0, 1).toFixed(3);
+			}
+			const room = stage.current?.clientHeight ?? 0;
+			const heroH = (hero.current?.offsetHeight ?? 0) - natural * fold;
+			const lift = Math.max(0, (room - heroH) / 2 - 24);
+			if (flow.current)
+				flow.current.style.transform = `translateY(${(lift * (1 - d)).toFixed(2)}px)`;
+			return settle(dock.current, 0.001);
+		},
+	);
+	useLayoutEffect(() => {
+		dock.current.t = docked ? 1 : 0;
+		pokeDock();
+	}, [docked, pokeDock]);
+	useEffect(() => {
+		const again = () => pokeDock();
+		window.addEventListener('resize', again);
+		return () => window.removeEventListener('resize', again);
+	}, [pokeDock]);
+
+	useEffect(() => {
+		if (!said || adding) return;
+		const timer = setTimeout(() => setSaid(null), 2200);
+		return () => clearTimeout(timer);
+	}, [said, adding]);
 
 	const loadPlaylist = (link: string) =>
 		api<Playlist>(`/api/playlist?url=${encodeURIComponent(link)}`);
@@ -433,18 +634,30 @@ function DownloadsPanel({
 		setAdding(true);
 		try {
 			if (picksTracks && playlists[0]) {
+				setSaid({ text: 'Loading the playlist' });
 				try {
-					setPlaylist(await loadPlaylist(playlists[0]));
+					const loaded = await loadPlaylist(playlists[0]);
+					setPlaylist(loaded);
 					setText('');
-				} catch (error) {
-					toast.error('Could not load the playlist', {
-						description: errorText(error),
+					setSaid({
+						text: `${loaded.tracks.length} tracks. Pick the ones you want`,
+						tone: 'done',
 					});
-					throw error;
+				} catch (error) {
+					setSaid({
+						text: `Could not load the playlist. ${errorText(error)}`,
+						tone: 'error',
+					});
 				}
 				return;
 			}
+			setSaid({
+				text: playlists.length
+					? 'Reading the playlists'
+					: `Adding ${links.length} track${links.length === 1 ? '' : 's'}`,
+			});
 			const tracks: string[] = [];
+			let lost = 0;
 			for (const link of links) {
 				if (!isPlaylistLink(link)) {
 					tracks.push(link);
@@ -452,151 +665,123 @@ function DownloadsPanel({
 				}
 				try {
 					tracks.push(...(await loadPlaylist(link)).tracks.map((t) => t.url));
-				} catch (error) {
-					toast.error('Could not load a playlist', {
-						description: errorText(error),
-					});
+				} catch {
+					lost++;
 				}
 			}
-			if (!tracks.length) throw new Error('Nothing to add');
+			if (!tracks.length) {
+				setSaid({ text: 'Could not load the playlist', tone: 'error' });
+				return;
+			}
 			setText('');
-			await onAdd(tracks);
+			setSaid({
+				text: `Adding ${tracks.length} track${tracks.length === 1 ? '' : 's'}`,
+			});
+			const added = await onAdd(tracks);
+			setSaid({
+				text:
+					added === tracks.length && !lost
+						? `Added ${added}`
+						: `Added ${added} of ${tracks.length}${lost ? `, ${lost} playlist${lost === 1 ? '' : 's'} failed` : ''}`,
+				tone: added ? 'done' : 'error',
+			});
 		} finally {
 			setAdding(false);
 		}
 	};
 
-	const rows = (items: QueueItem[]) => (
-		<ol className="desk-list">
-			{items.map((item) => (
-				<QueueRow
-					key={item.id}
-					item={item}
-					browserMode={browserMode}
-					onChange={queue.refresh}
-					onHide={() => queue.hide([item.id])}
-				/>
-			))}
-		</ol>
-	);
-
 	return (
-		<section className="desk-panel" aria-labelledby="downloads-title">
-			<PanelHeader title="Downloads" id="downloads-title">
-				{finished.length > 0 && (
-					<button
-						type="button"
-						className="btn-secondary btn-small"
-						onClick={() => queue.hide(finished.map((item) => item.id))}
-					>
-						Clear finished
-					</button>
-				)}
-			</PanelHeader>
-
-			<form
-				className="desk-card desk-add"
-				onSubmit={(event) => event.preventDefault()}
-			>
-				<label className="visually-hidden" htmlFor="queue-links">
-					SoundCloud links
-				</label>
-				<textarea
-					id="queue-links"
-					className="desk-textarea"
-					rows={2}
-					placeholder="Paste SoundCloud track or playlist links, one per line"
-					value={text}
-					onChange={(event) => setText(event.target.value)}
-				/>
-				<div className="desk-add-row">
-					<p className="desk-hint">
-						A playlist link on its own lets you pick its tracks. Files go to the
-						library folder.
-					</p>
-					<SubmitButton
-						doneLabel={picksTracks ? 'Loaded' : 'Added'}
-						disabled={!links.length || adding}
-						onRun={addLinks}
-					>
-						{links.length === 0
-							? 'Add'
-							: picksTracks
+		<section
+			ref={stage}
+			className="dl"
+			data-docked={docked || undefined}
+			aria-labelledby="downloads-title"
+		>
+			<div ref={flow} className="dl-flow">
+				<div ref={hero} className="dl-hero">
+					<div ref={title} className="dl-title-wrap">
+						<h1 className="dl-title" id="downloads-title">
+							<WordRoll lead="Download" words={HERO_WORDS} />
+						</h1>
+						<p className="dl-lede">
+							Paste a SoundCloud link. A playlist on its own lets you pick its
+							tracks.
+						</p>
+					</div>
+					<PromptBox
+						id="queue-links"
+						label="SoundCloud links"
+						placeholder="Paste a track or playlist link"
+						value={text}
+						onChange={setText}
+						onSubmit={() => void addLinks()}
+						ready={links.length > 0}
+						busy={adding}
+						status={said?.text ?? null}
+						tone={said?.tone}
+						sendLabel={
+							picksTracks
 								? 'Pick tracks'
-								: playlists.length
-									? `Add ${links.length - playlists.length} tracks and ${playlists.length} playlist${playlists.length === 1 ? '' : 's'}`
-									: `Add ${links.length} track${links.length === 1 ? '' : 's'}`}
-					</SubmitButton>
+								: links.length > 1
+									? `Add ${links.length} links`
+									: 'Add'
+						}
+					/>
 				</div>
-			</form>
 
-			{playlist && (
-				<PlaylistPicker
-					key={playlist.url}
-					playlist={playlist}
-					onClose={() => setPlaylist(null)}
-					onAdd={async (tracks) => {
-						setPlaylist(null);
-						await onAdd(tracks);
-					}}
-				/>
-			)}
+				{playlist && (
+					<Rise key={playlist.url} className="dl-block">
+						<PlaylistPicker
+							playlist={playlist}
+							onClose={() => setPlaylist(null)}
+							onAdd={async (tracks) => {
+								setPlaylist(null);
+								setSaid({ text: `Adding ${tracks.length} tracks` });
+								const added = await onAdd(tracks);
+								setSaid({ text: `Added ${added}`, tone: 'done' });
+							}}
+						/>
+					</Rise>
+				)}
 
-			{visible.length > 0 && (
-				<p className="desk-summary">
-					{needsYou.length > 0 && (
-						<span className="desk-summary-attn">
-							{needsYou.length} need{needsYou.length === 1 ? 's' : ''} you
-						</span>
-					)}
-					<span>{running.length} running</span>
-					<span>{done.length} done</span>
-				</p>
-			)}
+				{visible.length > 0 && (
+					<Rise className="dl-summary-row" index={0}>
+						<p className="desk-summary">
+							{needsYou.length > 0 && (
+								<span className="desk-summary-attn">
+									{needsYou.length} need{needsYou.length === 1 ? 's' : ''} you
+								</span>
+							)}
+							<span>{running.length} running</span>
+							<span>{done.length} done</span>
+						</p>
+						{finished.length > 0 && (
+							<button
+								type="button"
+								className="btn-text btn-small"
+								onClick={() => queue.hide(finished.map((item) => item.id))}
+							>
+								Clear finished
+							</button>
+						)}
+					</Rise>
+				)}
 
-			{visible.length === 0 && !playlist ? (
-				<p className="desk-card desk-empty">
-					Nothing here yet. Paste a track or playlist link above, or search
-					SoundCloud from the sidebar.
-				</p>
-			) : (
-				<>
-					{needsYou.length > 0 && (
-						<section
-							className="desk-card desk-group"
-							data-group="needs-you"
-							aria-labelledby="group-needs"
-						>
-							<h2 className="desk-group-title" id="group-needs">
-								Needs you
-							</h2>
-							{rows(needsYou)}
-						</section>
-					)}
-					{running.length > 0 && (
-						<section
-							className="desk-card desk-group"
-							aria-labelledby="group-running"
-						>
-							<h2 className="desk-group-title" id="group-running">
-								Running
-							</h2>
-							{rows(running)}
-						</section>
-					)}
-					{done.length > 0 && (
-						<section
-							className="desk-card desk-group"
-							aria-labelledby="group-done"
-						>
-							<h2 className="desk-group-title" id="group-done">
-								Done
-							</h2>
-							{rows(done)}
-						</section>
-					)}
-				</>
-			)}
+				{sorted.length > 0 && (
+					<ol className="dl-list" aria-label="Downloads">
+						{sorted.map((item, index) => (
+							<QueueRow
+								key={item.id}
+								index={index + 1}
+								item={item}
+								browserMode={browserMode}
+								onChange={queue.refresh}
+								onHide={() => queue.hide([item.id])}
+							/>
+						))}
+					</ol>
+				)}
+			</div>
 		</section>
 	);
 }
@@ -608,19 +793,30 @@ const GROUP_LABEL: Record<ReturnType<typeof queueGroup>, string> = {
 	failed: 'Failed',
 };
 
+/** A download as an expand card: the row opens into its details. */
 function QueueRow({
 	item,
+	index,
 	browserMode,
 	onChange,
 	onHide,
 }: {
 	item: QueueItem;
+	index: number;
 	browserMode: string;
 	onChange: () => Promise<void>;
 	onHide: () => void;
 }) {
 	const group = queueGroup(item.stage);
 	const [pending, setPending] = useState(false);
+	const [leaving, setLeaving] = useState(false);
+	const needsGate =
+		item.stage === 'waiting_gate' || (group === 'failed' && !item.gateUrl);
+	const [open, setOpen] = useState(needsGate);
+	// A row that comes to need a gate link opens by itself.
+	useEffect(() => {
+		if (needsGate) setOpen(true);
+	}, [needsGate]);
 
 	const act = async (task: () => Promise<unknown>, failure: string) => {
 		setPending(true);
@@ -649,34 +845,47 @@ function QueueRow({
 		}
 	};
 
-	const needsGate =
-		item.stage === 'waiting_gate' || (group === 'failed' && !item.gateUrl);
 	const detail =
 		group === 'failed' ? (item.error ?? item.message) : item.message;
+	const panelId = `row-more-${item.id}`;
 
 	return (
-		<li className="desk-row" data-group={group}>
-			<Artwork url={item.artworkUrl} />
-			<div className="desk-row-main">
-				<p className="desk-row-title">
-					<a href={item.soundcloudUrl} target="_blank" rel="noreferrer">
+		<Rise
+			as="li"
+			index={index}
+			leaving={leaving}
+			onGone={onHide}
+			className="dl-row"
+			data-group={group}
+			data-open={open ? '' : undefined}
+		>
+			<button
+				type="button"
+				className="dl-row-head"
+				aria-expanded={open}
+				aria-controls={panelId}
+				onClick={() => setOpen(!open)}
+			>
+				<Artwork url={item.artworkUrl} />
+				<span className="desk-row-main">
+					<span className="desk-row-title">
 						{item.title ?? item.soundcloudUrl}
-					</a>
-				</p>
-				<p className="desk-row-sub">
-					{item.artist && <span>{item.artist}</span>}
-					<span className="desk-status" data-group={group}>
-						{GROUP_LABEL[group]}
 					</span>
-					{detail && group !== 'done' && (
-						<span className="desk-row-detail">{detail}</span>
-					)}
-					{group === 'done' && item.filename && (
-						<span className="desk-row-detail">{item.filename}</span>
-					)}
-				</p>
+					<span className="desk-row-sub">
+						{item.artist && <span>{item.artist}</span>}
+						<span className="desk-status" data-group={group}>
+							<ScrambleText text={GROUP_LABEL[group]} />
+						</span>
+						{group === 'active' && (
+							<span className="desk-row-detail">
+								{Math.round(item.percent)}%
+							</span>
+						)}
+					</span>
+				</span>
+				<ChevronDown className="dl-chevron" aria-hidden="true" />
 				{group === 'active' && (
-					<div
+					<span
 						className="desk-meter"
 						role="progressbar"
 						aria-label="Progress"
@@ -684,78 +893,94 @@ function QueueRow({
 						aria-valuemin={0}
 						aria-valuemax={100}
 					>
-						<div
+						<span
 							className="desk-meter-fill"
 							style={{ transform: `scaleX(${item.percent / 100})` }}
 						/>
+					</span>
+				)}
+			</button>
+			<Expand open={open} id={panelId}>
+				<div className="dl-more">
+					{detail && group !== 'done' && <p className="dl-detail">{detail}</p>}
+					{group === 'done' && item.filename && (
+						<p className="dl-detail dl-file">{item.filename}</p>
+					)}
+					{needsGate && (
+						<div className="desk-gate">
+							<SpringyInput
+								size="sm"
+								label="Gate link"
+								submitLabel={`Start ${item.title ?? 'this track'} with this gate link`}
+								busyText="Starting"
+								validate={(value) =>
+									isWebLink(value)
+										? null
+										: 'Paste the whole link, starting with https://'
+								}
+								onSubmit={submitGate}
+							/>
+						</div>
+					)}
+					<div className="dl-actions">
+						<a
+							className="btn-text btn-small"
+							href={item.soundcloudUrl}
+							target="_blank"
+							rel="noreferrer"
+						>
+							Open on SoundCloud
+						</a>
+						{group === 'active' && (
+							<button
+								type="button"
+								className="btn-secondary btn-small"
+								disabled={pending}
+								onClick={() =>
+									void act(
+										() => postJson(`/api/job/${item.id}/cancel`, {}),
+										'Could not cancel',
+									)
+								}
+							>
+								Cancel
+							</button>
+						)}
+						{group === 'failed' && item.gateUrl && (
+							<button
+								type="button"
+								className="btn-secondary btn-small"
+								disabled={pending}
+								onClick={() => void start()}
+							>
+								<RotateCcw />
+								Retry
+							</button>
+						)}
+						{group === 'done' && item.filename && (
+							<button
+								type="button"
+								className="btn-primary btn-small"
+								onClick={() => void revealInFolder(item.filename)}
+							>
+								<FolderOpen />
+								Show in folder
+							</button>
+						)}
+						{group !== 'active' && (
+							<button
+								type="button"
+								className="btn-text btn-small"
+								onClick={() => setLeaving(true)}
+							>
+								<X />
+								Remove
+							</button>
+						)}
 					</div>
-				)}
-				{needsGate && (
-					<div className="desk-gate">
-						<SpringyInput
-							size="sm"
-							label="Gate link"
-							submitLabel={`Start ${item.title ?? 'this track'} with this gate link`}
-							busyText="Starting"
-							validate={(value) =>
-								isWebLink(value)
-									? null
-									: 'Paste the whole link, starting with https://'
-							}
-							onSubmit={submitGate}
-						/>
-					</div>
-				)}
-			</div>
-			<div className="desk-row-actions">
-				{group === 'active' && (
-					<button
-						type="button"
-						className="btn-text"
-						disabled={pending}
-						onClick={() =>
-							void act(
-								() => postJson(`/api/job/${item.id}/cancel`, {}),
-								'Could not cancel',
-							)
-						}
-					>
-						Cancel
-					</button>
-				)}
-				{group === 'failed' && item.gateUrl && (
-					<button
-						type="button"
-						className="btn-text"
-						disabled={pending}
-						onClick={() => void start()}
-					>
-						<RotateCcw />
-						Retry
-					</button>
-				)}
-				{group === 'done' && item.filename && (
-					<button
-						type="button"
-						className="btn-text"
-						onClick={() => void revealInFolder(item.filename)}
-					>
-						Show in folder
-					</button>
-				)}
-				{group !== 'active' && (
-					<button
-						type="button"
-						className="btn-icon"
-						aria-label="Remove from the list"
-						title="Remove from the list"
-						onClick={onHide}
-					>
-						<X />
-					</button>
-				)}
-			</div>
-		</li>
+				</div>
+			</Expand>
+		</Rise>
 	);
 }
 
@@ -947,6 +1172,8 @@ function HistoryPanel({
 }: {
 	onDownloadAgain: (link: string) => Promise<void>;
 }) {
+	const panel = useRef<HTMLElement>(null);
+	useStaggerIn(panel);
 	const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
 	const [query, setQuery] = useState('');
 	const [status, setStatus] = useState<'all' | HistoryEntry['status']>('all');
@@ -985,7 +1212,7 @@ function HistoryPanel({
 	const shown = filterHistory(entries ?? [], query, status);
 
 	return (
-		<section className="desk-panel">
+		<section ref={panel} className="desk-panel">
 			<PanelHeader title="History">
 				{((entries && entries.length > 0) || cleared) && (
 					<HoldButton
@@ -1144,6 +1371,8 @@ function SettingsPanel({
 	setBrowserMode: (value: string) => void;
 	onOpenSearch: () => void;
 }) {
+	const panel = useRef<HTMLElement>(null);
+	useStaggerIn(panel);
 	const [libraryDir, setLibraryDir] = useState('');
 	const [savedDir, setSavedDir] = useState<string | null>(null);
 	const [bitrate, setBitrate] = useState<number | null>(null);
@@ -1220,7 +1449,7 @@ function SettingsPanel({
 	};
 
 	return (
-		<section className="desk-panel desk-settings">
+		<section ref={panel} className="desk-panel desk-settings">
 			<PanelHeader title="Settings" />
 
 			<div className="desk-card desk-settings-card">

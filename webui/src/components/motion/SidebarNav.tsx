@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { RollText } from './RollText';
 import { after, cancel, clamp, S, settle, step } from './springs';
 import { useMotion } from './useMotion';
 
@@ -174,7 +175,9 @@ export function SidebarNav<Id extends string>({
 								onClick={() => onPick(item.id)}
 							>
 								{item.icon}
-								<span className="nav-lb">{item.label}</span>
+								<span className="nav-lb">
+									<RollText text={item.label} />
+								</span>
 								{item.badge}
 							</button>
 						</li>
