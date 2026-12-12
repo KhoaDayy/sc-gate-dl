@@ -53,7 +53,7 @@ Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillH
 
 Download `sc-gate-dl-windows-x64.zip` from the [latest release](https://github.com/KhoaDayy/sc-gate-dl/releases/latest), unzip it anywhere, and open `sc-gate-dl.exe`. You also need [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`.
 
-Everything is set up inside the app: **Settings → Accounts** signs in to SoundCloud and Spotify, and **Settings → Gate details** holds your comment, name, email and proxies. Until that is done, Downloads says what is missing. The app keeps `.env`, the browser profile and its logs in its own folder.
+Everything is set up inside the app: **Settings → Accounts** signs in to SoundCloud and Spotify, and **Settings → Gate details** holds your comment, name, email and proxies. Until that is done, Downloads says what is missing. The app keeps `.env`, the browser profile and its logs in its own folder. When a newer release is out, the app says so and **Settings → Updates** links to it: unzip it over the same folder and your settings and logins stay.
 
 > [!NOTE]
 > Windows may warn about an unknown publisher the first time, since the app is not signed. Choose **More info → Run anyway**.

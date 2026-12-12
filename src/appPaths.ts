@@ -25,3 +25,12 @@ export const APP_ROOT = PACKAGED
 /** The commit the packaged app was built from; null when run from source. */
 export const BUILD_COMMIT: string | null =
 	typeof SC_GATE_DL_BUILD_COMMIT === 'string' ? SC_GATE_DL_BUILD_COMMIT : null;
+
+/** Set by `bun run build:app` from `SC_GATE_DL_VERSION`, the release tag. */
+declare const SC_GATE_DL_BUILD_VERSION: string | undefined;
+
+/** The release the packaged app was built for, such as v0.1.1; else null. */
+export const BUILD_VERSION: string | null =
+	typeof SC_GATE_DL_BUILD_VERSION === 'string' && SC_GATE_DL_BUILD_VERSION
+		? SC_GATE_DL_BUILD_VERSION
+		: null;
