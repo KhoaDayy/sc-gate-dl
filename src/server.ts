@@ -1063,6 +1063,7 @@ function queueItem(job: Job) {
 		percent: job.progress.percent,
 		error: job.error ?? null,
 		filename: job.libraryFilename,
+		libraryDir: job.libraryDir ?? null,
 		createdAt: job.createdAt.toISOString(),
 	};
 }
@@ -1089,9 +1090,14 @@ function desktopRoute<R extends Request>(
 	};
 }
 
-function runDetached(command: string[]): void {
+function runDetached(command: string[], verbatim = false): void {
 	try {
-		Bun.spawn(command, { stdout: 'ignore', stderr: 'ignore' }).unref();
+		Bun.spawn(command, {
+			stdout: 'ignore',
+			stderr: 'ignore',
+			// Explorer reads /select,"path" itself and misreads Bun's own quoting.
+			windowsVerbatimArguments: verbatim,
+		}).unref();
 	} catch (error) {
 		console.error(`Could not run ${command[0]}:`, error);
 	}
@@ -1286,10 +1292,12 @@ const server = Bun.serve({
 					return jsonResponse({ success: true });
 				}
 				const filename = libraryFileName(body.filename);
-				// Only folders this app saved into: the current one or a history entry's.
+				// Only folders this app saved into: the current one, a queued job's
+				// or a history entry's.
 				const known = new Set(
 					[
 						libraryDir,
+						...jobStore.list().map((job) => job.libraryDir),
 						...(await downloadHistory.list()).map((e) => e.libraryDir),
 					].filter((dir): dir is string => Boolean(dir)),
 				);
@@ -1312,7 +1320,7 @@ const server = Bun.serve({
 						{ status: 404 },
 					);
 				}
-				runDetached(revealFileCommand(path));
+				runDetached(revealFileCommand(path), process.platform === 'win32');
 				return jsonResponse({ success: true });
 			}),
 		},

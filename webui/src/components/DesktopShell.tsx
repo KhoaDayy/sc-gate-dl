@@ -966,7 +966,9 @@ function QueueRow({
 							<button
 								type="button"
 								className="btn-primary btn-small"
-								onClick={() => void revealInFolder(item.filename)}
+								onClick={() =>
+									void revealInFolder(item.filename, item.libraryDir)
+								}
 							>
 								<FolderOpen />
 								Show in folder

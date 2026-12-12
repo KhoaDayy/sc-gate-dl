@@ -47,12 +47,16 @@ export function libraryFileName(value: unknown): string | null {
 	return name;
 }
 
-/** Command that shows [path] selected in the system file manager. */
+/**
+ * Command that shows [path] selected in the system file manager. On Windows
+ * the arguments must be passed verbatim: Explorer only understands
+ * `/select,"C:\a b.mp3"`, and quoting the whole argument opens Documents.
+ */
 export function revealFileCommand(
 	path: string,
 	platform: NodeJS.Platform = process.platform,
 ): string[] {
-	if (platform === 'win32') return ['explorer.exe', `/select,${path}`];
+	if (platform === 'win32') return ['explorer.exe', `/select,"${path}"`];
 	if (platform === 'darwin') return ['open', '-R', path];
 	// Most Linux file managers cannot select a file; open its folder instead.
 	return ['xdg-open', path.replace(/\/[^/]*$/, '') || '/'];

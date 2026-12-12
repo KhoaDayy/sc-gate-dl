@@ -24,6 +24,7 @@ export interface QueueItem {
 	percent: number;
 	error: string | null;
 	filename: string | null;
+	libraryDir: string | null;
 	createdAt: string;
 }
 
