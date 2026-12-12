@@ -64,7 +64,10 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 
 ## 🎨 Look
 
-Warm paper: white cards on an off-white page, black pill buttons, and orange only where something moves forward (progress and the record). Corners come from one scale: 8px for tags, 12px for fields and rows, 20px for cards, 24px for dialogs, and full pills for buttons, chips and switches. A row inside a card is rounded by the card's radius minus its padding, so the corners line up.
+Warm paper: white cards on an off-white page, black pill buttons, and orange only where something moves forward (progress and the record). Behind the content, a soft orange light comes in from the top right and a paler peach from the bottom left; it stays put while the page scrolls.
+
+![Downloads on the warm page, lit orange from the top right](images/desktop-background.jpg)
+ Corners come from one scale: 8px for tags, 12px for fields and rows, 20px for cards, 24px for dialogs, and full pills for buttons, chips and switches. A row inside a card is rounded by the card's radius minus its padding, so the corners line up.
 
 ## ✨ Motion
 

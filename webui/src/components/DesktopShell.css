@@ -4,6 +4,28 @@
 	min-height: 100svh;
 }
 
+/* Warm light on the page: the accent glows in from the top right, a softer
+   peach from the bottom left. It stays put while the page scrolls, starts at
+   the sidebar's edge as the sidebar folds, and sits under everything. */
+.desk::before {
+	position: fixed;
+	inset: 0 0 0 var(--desk-nav, 248px);
+	z-index: -1;
+	pointer-events: none;
+	content: "";
+	background:
+		radial-gradient(
+			900px 520px at 88% -8%,
+			color-mix(in srgb, var(--accent) 13%, transparent),
+			transparent 65%
+		),
+		radial-gradient(
+			800px 480px at 6% 108%,
+			color-mix(in srgb, #ffaa6e 14%, transparent),
+			transparent 65%
+		);
+}
+
 .desk-search,
 .desk-main {
 	margin-left: var(--desk-nav, 248px);
