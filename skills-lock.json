@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "create-readme": {
+      "commit": "661f6a79af554bc8dde726805b757a35b3a6224a",
+      "computedHash": "59e7a20cc6e183f31c0161a619b66f96d05656378c1cef886522b6845d33c953",
+      "skillPath": "skills/create-readme/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

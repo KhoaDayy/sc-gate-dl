@@ -9,10 +9,10 @@
 	height: 44px;
 	padding: 0;
 	color: var(--type-soft);
-	background: rgb(18 18 26 / 94%);
+	background: rgb(255 255 255 / 96%);
 	border: 1px solid var(--rule);
 	border-radius: 50%;
-	box-shadow: 0 8px 32px rgb(0 0 0 / 45%);
+	box-shadow: var(--shadow-float);
 	cursor: pointer;
 	transition:
 		color var(--transition-fast),
@@ -69,7 +69,6 @@
 
 .remote-browser-launcher-dot.is-connected {
 	background: var(--success);
-	box-shadow: 0 0 8px var(--success);
 }
 
 .remote-browser-launcher-dot.is-error {
@@ -92,8 +91,8 @@
 		var(--remote-browser-origin-y);
 	background: var(--surface);
 	border: 1px solid var(--rule);
-	border-radius: 6px;
-	box-shadow: 0 22px 90px rgb(0 0 0 / 70%);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow-float);
 	transition:
 		opacity 180ms ease,
 		transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -127,7 +126,7 @@
 	user-select: none;
 	background: var(--bg);
 	border-bottom: 1px solid var(--hairline);
-	border-radius: 5px 5px 0 0;
+	border-radius: 11px 11px 0 0;
 	cursor: grab;
 }
 
@@ -169,7 +168,7 @@
 	color: var(--type-soft);
 	background: transparent;
 	border: 1px solid var(--rule);
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	cursor: help;
 }
 
@@ -196,8 +195,8 @@
 	opacity: 0;
 	background: var(--bg);
 	border: 1px solid var(--rule);
-	border-radius: 8px;
-	box-shadow: 0 10px 28px rgb(0 0 0 / 45%);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow-float);
 	transition:
 		opacity 120ms ease,
 		visibility 120ms ease;
@@ -237,7 +236,7 @@
 	color: var(--type-soft);
 	background: transparent;
 	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border-radius: var(--radius);
 	cursor: pointer;
 }
 
@@ -291,7 +290,7 @@
 }
 
 .remote-browser-zoom button:first-child {
-	border-radius: 6px 0 0 6px;
+	border-radius: var(--radius) 0 0 var(--radius);
 }
 
 .remote-browser-zoom button + button {
@@ -305,7 +304,7 @@
 }
 
 .remote-browser-zoom button:last-child {
-	border-radius: 0 6px 6px 0;
+	border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 .remote-browser-window-control svg {
@@ -357,7 +356,7 @@
 	touch-action: none;
 	overscroll-behavior: contain;
 	background: #000;
-	border-radius: 0 0 5px 5px;
+	border-radius: 0 0 11px 11px;
 }
 
 .remote-browser-viewport,
@@ -406,10 +405,10 @@
 	width: min(90%, 360px);
 	padding: var(--space-xl);
 	transform: translate(-50%, -50%);
-	background: rgb(18 18 26 / 94%);
+	background: rgb(255 255 255 / 96%);
 	border: 1px solid var(--rule);
-	border-radius: 10px;
-	box-shadow: 0 18px 80px rgb(0 0 0 / 60%);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-float);
 }
 
 .remote-browser-clipboard {
@@ -421,10 +420,10 @@
 	gap: var(--space-sm);
 	width: min(360px, calc(100% - 2 * var(--space-md)));
 	padding: var(--space-md);
-	background: rgb(18 18 26 / 94%);
+	background: rgb(255 255 255 / 96%);
 	border: 1px solid var(--rule);
-	border-radius: 8px;
-	box-shadow: 0 12px 48px rgb(0 0 0 / 60%);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow-float);
 }
 
 .remote-browser-clipboard textarea {
@@ -433,7 +432,7 @@
 	color: var(--type);
 	background: var(--bg);
 	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border-radius: var(--radius);
 }
 
 .remote-browser-clipboard p {
@@ -459,7 +458,7 @@
 	color: var(--type-soft);
 	background: transparent;
 	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border-radius: var(--radius);
 	cursor: pointer;
 }
 
@@ -496,7 +495,7 @@
 	color: var(--type);
 	background: var(--bg);
 	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border-radius: var(--radius);
 }
 
 .remote-browser-error {
@@ -560,7 +559,6 @@
 		height: 8px;
 		background: currentcolor;
 		border-radius: 50%;
-		box-shadow: 0 0 7px currentcolor;
 	}
 
 	.remote-browser-status > span {

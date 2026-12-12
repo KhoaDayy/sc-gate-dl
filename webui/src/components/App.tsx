@@ -60,7 +60,7 @@ import {
 
 type Step = 'url' | 'gate' | 'download' | 'metadata' | 'complete';
 
-interface Metadata {
+export interface Metadata {
 	title?: string;
 	artist?: string;
 	album?: string;
@@ -142,7 +142,7 @@ const API_BASE = resolveApiBase(
 	typeof window === 'undefined' ? undefined : window.location,
 	import.meta.env.PUBLIC_API_BASE_URL,
 );
-const CLEANUP_SOUNDCLOUD_DESCRIPTION =
+export const CLEANUP_SOUNDCLOUD_DESCRIPTION =
 	'This unfollows, unlikes, and deletes comments and reposts on the account the gates use.';
 /** A window event whose `detail` is text to search for or a track link to open. */
 export const EXTERNAL_SEARCH_EVENT = 'sc-gate-dl:search';
@@ -433,6 +433,57 @@ export function metadataNeedsCleanup(meta: Metadata): boolean {
 	return !metadataEquals(meta, cleanMetadataFields(meta));
 }
 
+/** Asks the server to clean up the gates' SoundCloud account, with toasts. */
+export async function cleanUpSoundcloudAccount(): Promise<void> {
+	const toastId = toast.loading('Cleaning up SoundCloud');
+
+	try {
+		const response = await fetch(`${API_BASE}/api/soundcloud/cleanup`, {
+			method: 'POST',
+		});
+		const data = await response.json();
+
+		if (!response.ok) {
+			throw new Error(
+				data.error || 'The server could not clean up the account.',
+			);
+		}
+
+		const parts: string[] = [];
+		if (data.unfollowed > 0) {
+			parts.push(
+				`${data.unfollowed} unfollow${data.unfollowed === 1 ? '' : 's'}`,
+			);
+		}
+		if (data.unliked > 0) {
+			parts.push(`${data.unliked} unlike${data.unliked === 1 ? '' : 's'}`);
+		}
+		if (data.deletedComments > 0) {
+			parts.push(
+				`${data.deletedComments} comment${data.deletedComments === 1 ? '' : 's'} deleted`,
+			);
+		}
+		if (data.deletedReposts > 0) {
+			parts.push(
+				`${data.deletedReposts} repost${data.deletedReposts === 1 ? '' : 's'} deleted`,
+			);
+		}
+
+		const description =
+			parts.length > 0 ? parts.join(', ') : 'Nothing needed cleaning up.';
+
+		toast.success('SoundCloud cleaned up', {
+			id: toastId,
+			description,
+		});
+	} catch (err) {
+		toast.error('Cleanup failed', {
+			id: toastId,
+			description: err instanceof Error ? err.message : 'Check the server log.',
+		});
+	}
+}
+
 const SERVER_OUTDATED_TOAST_ID = 'server-outdated';
 const VERSION_RECHECK_MS = 15 * 60 * 1000;
 
@@ -666,56 +717,7 @@ export default function App() {
 		};
 	}, []);
 
-	const cleanupSoundcloud = useCallback(async () => {
-		const toastId = toast.loading('Cleaning up SoundCloud');
-
-		try {
-			const response = await fetch(`${API_BASE}/api/soundcloud/cleanup`, {
-				method: 'POST',
-			});
-			const data = await response.json();
-
-			if (!response.ok) {
-				throw new Error(
-					data.error || 'The server could not clean up the account.',
-				);
-			}
-
-			const parts: string[] = [];
-			if (data.unfollowed > 0) {
-				parts.push(
-					`${data.unfollowed} unfollow${data.unfollowed === 1 ? '' : 's'}`,
-				);
-			}
-			if (data.unliked > 0) {
-				parts.push(`${data.unliked} unlike${data.unliked === 1 ? '' : 's'}`);
-			}
-			if (data.deletedComments > 0) {
-				parts.push(
-					`${data.deletedComments} comment${data.deletedComments === 1 ? '' : 's'} deleted`,
-				);
-			}
-			if (data.deletedReposts > 0) {
-				parts.push(
-					`${data.deletedReposts} repost${data.deletedReposts === 1 ? '' : 's'} deleted`,
-				);
-			}
-
-			const description =
-				parts.length > 0 ? parts.join(', ') : 'Nothing needed cleaning up.';
-
-			toast.success('SoundCloud cleaned up', {
-				id: toastId,
-				description,
-			});
-		} catch (err) {
-			toast.error('Cleanup failed', {
-				id: toastId,
-				description:
-					err instanceof Error ? err.message : 'Check the server log.',
-			});
-		}
-	}, []);
+	const cleanupSoundcloud = useCallback(() => cleanUpSoundcloudAccount(), []);
 
 	// Suggested after a gated download; the menu asks with a modal instead.
 	const showCleanupSoundcloudToast = useCallback(() => {
@@ -1584,7 +1586,7 @@ export default function App() {
 		<div
 			className={`app${embedded ? ' is-embedded' : ''}${step === 'url' ? ' is-start' : ''}`}
 		>
-			<Toaster richColors closeButton theme="dark" />
+			<Toaster closeButton theme="light" position="bottom-center" />
 			<ConfirmDialog
 				ref={initializeLoginsDialogRef}
 				title="Initialize logins?"

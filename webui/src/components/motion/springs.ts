@@ -2,8 +2,10 @@
  * A small spring engine, ported from DesignBookmark's Motion Studies
  * `shared/motion.js` (MIT): the same integration (four substeps a frame,
  * frames capped at 1/30 s) and the same stiffness/damping pairs, so the
- * components move as they do there. With reduced motion every spring is
- * critically damped, so it settles without overshoot.
+ * components move as they do there, with one change: no spring is damped
+ * below {@link MIN_DAMPING_RATIO}, so a value overshoots by a few percent at
+ * most instead of bouncing. With reduced motion every spring is critically
+ * damped, so it settles without overshoot.
  */
 
 export interface Spring {
@@ -26,8 +28,13 @@ export const prefersReducedMotion = (): boolean =>
 	typeof matchMedia === 'function' &&
 	matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const damping = (k: number, c: number) =>
-	prefersReducedMotion() ? 2 * Math.sqrt(k) : c;
+/** The least damping ratio a spring gets: about 4.6% overshoot, no wobble. */
+export const MIN_DAMPING_RATIO = 0.7;
+
+export const damping = (k: number, c: number): number =>
+	prefersReducedMotion()
+		? 2 * Math.sqrt(k)
+		: Math.max(c, 2 * MIN_DAMPING_RATIO * Math.sqrt(k));
 
 export function S(x: number, k = 400, c = 30): Spring {
 	return { x, v: 0, t: x, k, c: damping(k, c) };
@@ -72,10 +79,6 @@ export const SPRINGS = {
 	dockDragLead: [1100, 56],
 	dockDragTrail: [320, 26],
 	dockPop: [520, 16],
-	gooOut: [230, 15],
-	gooIn: [520, 34],
-	gooRelease: [300, 12],
-	gooToast: [260, 17],
 	sliderFollow: [900, 50],
 	sliderBubble: [420, 22],
 	sliderRelease: [300, 14],
@@ -90,10 +93,6 @@ export const SPRINGS = {
 } as const satisfies Record<string, SpringParams>;
 
 export const TOKENS = {
-	gooRadius: 112,
-	gooStagger: 0.045,
-	gooToastSec: 2.6,
-	gooBlur: 10,
 	sliderBlur: 8,
 	deckThreshold: 110,
 	holdSec: 1.2,

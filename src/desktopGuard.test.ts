@@ -55,7 +55,11 @@ test('libraryFileName', () => {
 test('revealFileCommand', () => {
 	expect(revealFileCommand('C:\\Music\\a.mp3', 'win32')).toEqual([
 		'explorer.exe',
-		'/select,C:\\Music\\a.mp3',
+		'/select,"C:\\Music\\a.mp3"',
+	]);
+	expect(revealFileCommand('C:\\My Music\\A - B.mp3', 'win32')).toEqual([
+		'explorer.exe',
+		'/select,"C:\\My Music\\A - B.mp3"',
 	]);
 	expect(revealFileCommand('/m/a.mp3', 'darwin')).toEqual([
 		'open',

@@ -1,23 +1,30 @@
-/* Sleeve: liner notes on a dark page, the job is the record leaving its sleeve. */
-@import url("https://fonts.bunny.net/css2?family=Jost:wght@400;500;700&display=swap");
+/* Warm paper: white cards on an off-white page, round corners, black pills.
+   Orange is the record label: progress and the record, nowhere else. */
+@import url("https://fonts.bunny.net/css2?family=Jost:wght@400;500;600&family=jetbrains-mono:wght@400;500&display=swap");
 
 :root {
+	color-scheme: light;
+
 	/* Page and surfaces */
-	--bg: #0a0a0f;
-	--surface: #12121a;
-	--surface-raised: #1a1a26;
+	--bg: #f4f2ee;
+	--surface: #ffffff;
+	--surface-raised: #efede8;
 
 	/* Type and lines */
-	--type: #f0f0f5;
-	--type-soft: #8888a0;
-	--rule: #5a5a70;
-	--hairline: #2a2a3a;
+	--type: #1c1b19;
+	--type-soft: #6b665e;
+	--rule: #d6d2ca;
+	--hairline: rgb(28 27 25 / 8%);
 
-	/* Action and progress; focus */
+	/* The main action is ink; the accent is the record label's orange */
+	--primary: #1c1b19;
+	--primary-hover: #34322e;
+	--on-primary: #ffffff;
 	--accent: #ff6b35;
 	--accent-hover: #ff8a5c;
-	--on-accent: #0a0a0f;
-	--focus: #00d9ff;
+	--accent-ink: #b93a0c;
+	--on-accent: #1c1b19;
+	--focus: #1f6feb;
 
 	/* The record and its label, nowhere else */
 	--label: #ff6b35;
@@ -26,11 +33,16 @@
 	--vinyl: #17171d;
 
 	/* Status, all AA on --bg and --surface */
-	--error: #ff6b6b;
-	--warning: #ffb340;
-	--success: #39ff14;
+	--error: #c4321f;
+	--warning: #9a5b00;
+	--success: #18794e;
+	--error-soft: #fbe9e6;
+	--warning-soft: #fbf0dc;
+	--success-soft: #e3f3ea;
 
 	--font: "Jost", ui-sans-serif, system-ui, sans-serif;
+	--font-mono:
+		"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
 	--space-xs: 0.25rem;
 	--space-sm: 0.5rem;
@@ -40,10 +52,18 @@
 	--space-2xl: 3rem;
 	--space-3xl: 4rem;
 
-	--radius: 4px;
-	--control-height: 3rem;
+	/* One radius scale. Inner = outer minus padding. */
+	--radius-xs: 8px; /* tags, keycaps, small chips */
+	--radius: 12px; /* inputs, rows, menus */
+	--radius-card: 20px; /* cards */
+	--radius-panel: 24px; /* dialogs, the sidebar's panel */
+	--radius-pill: 999px; /* buttons, toggles, status chips */
+	--control-height: 2.75rem;
 
-	--ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--shadow-card: 0 1px 2px rgb(28 27 25 / 4%), 0 8px 24px rgb(28 27 25 / 4%);
+	--shadow-float: 0 2px 6px rgb(28 27 25 / 6%), 0 16px 40px rgb(28 27 25 / 10%);
+
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 	--transition-fast: 150ms var(--ease-out);
 	--transition-normal: 250ms var(--ease-out);
 }
@@ -67,16 +87,6 @@ body {
 	line-height: 1.5;
 	color: var(--type);
 	background-color: var(--bg);
-	/* The original theme's faint glow and grain */
-	background-image:
-		radial-gradient(ellipse at top, rgb(255 107 53 / 3%) 0%, transparent 50%),
-		radial-gradient(
-			ellipse at bottom right,
-			rgb(0 217 255 / 2%) 0%,
-			transparent 50%
-		),
-		url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
-	background-attachment: fixed;
 	min-height: 100svh;
 	overflow-x: hidden;
 	-webkit-font-smoothing: antialiased;
@@ -94,8 +104,7 @@ h1,
 h2,
 h3 {
 	font-weight: 500;
-	line-height: 1.15;
-	letter-spacing: -0.01em;
+	line-height: 1.2;
 }
 
 a {
@@ -106,7 +115,7 @@ a {
 
 /* :where() keeps this below class rules, so links styled as buttons keep their colors */
 a:where(:hover) {
-	color: var(--accent);
+	color: var(--accent-ink);
 	text-decoration-thickness: 2px;
 }
 
@@ -116,8 +125,8 @@ a:where(:hover) {
 }
 
 ::selection {
-	background: var(--label);
-	color: var(--ink);
+	background: #ffd9c7;
+	color: var(--type);
 }
 
 .visually-hidden {
@@ -130,46 +139,50 @@ a:where(:hover) {
 	white-space: nowrap;
 }
 
-/* Toasts */
+/* Toasts: a dark pill at the bottom, the one dark thing on the page. */
 html [data-sonner-toaster] {
 	font-family: var(--font);
-	--border-radius: var(--radius);
+	--border-radius: var(--radius-pill);
+	--normal-bg: var(--primary);
+	--normal-bg-hover: var(--primary-hover);
+	--normal-border: transparent;
+	--normal-border-hover: transparent;
+	--normal-text: var(--on-primary);
+	--success-bg: var(--primary);
+	--success-border: transparent;
+	--success-text: var(--on-primary);
+	--info-bg: var(--primary);
+	--info-border: transparent;
+	--info-text: var(--on-primary);
+	--warning-bg: var(--primary);
+	--warning-border: transparent;
+	--warning-text: var(--on-primary);
+	--error-bg: var(--primary);
+	--error-border: transparent;
+	--error-text: var(--on-primary);
 }
 
-html [data-sonner-toaster][data-sonner-theme="dark"] {
-	--normal-bg: var(--surface);
-	--normal-bg-hover: var(--surface-raised);
-	--normal-border: var(--hairline);
-	--normal-border-hover: var(--rule);
-	--normal-text: var(--type);
-
-	--success-bg: var(--surface);
-	--success-border: var(--success);
-	--success-text: var(--success);
-
-	--info-bg: var(--surface);
-	--info-border: var(--focus);
-	--info-text: var(--type);
-
-	--warning-bg: var(--surface);
-	--warning-border: var(--warning);
-	--warning-text: var(--warning);
-
-	--error-bg: var(--surface);
-	--error-border: var(--error);
-	--error-text: var(--error);
+html [data-sonner-toaster] [data-sonner-toast] {
+	padding: 12px 20px;
+	font-weight: 500;
+	box-shadow: var(--shadow-float);
 }
 
 html [data-sonner-toaster] [data-sonner-toast] [data-description] {
-	color: var(--type-soft);
+	color: rgb(255 255 255 / 72%);
+}
+
+html [data-sonner-toaster] [data-sonner-toast] [data-icon] {
+	color: var(--accent);
 }
 
 html
 	[data-sonner-toaster]
 	[data-sonner-toast][data-styled="true"]
 	[data-button] {
-	background: var(--accent);
-	color: var(--on-accent);
+	background: var(--surface);
+	color: var(--type);
+	border-radius: var(--radius-pill);
 	font-weight: 500;
 }
 
@@ -178,6 +191,13 @@ html
 	[data-sonner-toast][data-styled="true"]
 	[data-cancel] {
 	background: transparent;
+	color: var(--on-primary);
+	border-radius: var(--radius-pill);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%);
+}
+
+html [data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+	background: var(--surface);
 	color: var(--type);
-	box-shadow: inset 0 0 0 1px var(--rule);
+	border-color: var(--rule);
 }

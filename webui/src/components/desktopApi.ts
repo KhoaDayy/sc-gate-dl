@@ -24,6 +24,7 @@ export interface QueueItem {
 	percent: number;
 	error: string | null;
 	filename: string | null;
+	libraryDir: string | null;
 	createdAt: string;
 }
 
@@ -169,4 +170,35 @@ export async function responseError(response: Response): Promise<string> {
 		// Not JSON.
 	}
 	return `HTTP ${response.status}`;
+}
+
+export type SoundcloudLogin = 'valid' | 'missing' | 'invalid' | 'unverifiable';
+export type SpotifyLogin = 'present' | 'missing' | 'invalid' | 'expired';
+export type LoginProvider = 'soundcloud' | 'spotify';
+
+export interface Logins {
+	soundcloud: SoundcloudLogin;
+	spotify: SpotifyLogin;
+	signingIn: LoginProvider | null;
+	last: { provider: LoginProvider; ok: boolean; message: string } | null;
+	warning: string | null;
+}
+
+/** How a login reads in Settings: chip text, chip colour, button label. */
+export function loginView(state: SoundcloudLogin | SpotifyLogin): {
+	label: string;
+	group: QueueGroup;
+	action: string;
+} {
+	if (state === 'valid' || state === 'present')
+		return { label: 'Signed in', group: 'done', action: 'Sign in again' };
+	if (state === 'unverifiable')
+		return {
+			label: 'Could not check',
+			group: 'active',
+			action: 'Sign in again',
+		};
+	if (state === 'missing')
+		return { label: 'Not signed in', group: 'needs-you', action: 'Sign in' };
+	return { label: 'Signed out', group: 'failed', action: 'Sign in again' };
 }

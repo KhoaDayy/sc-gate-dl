@@ -94,6 +94,12 @@ type Props = {
 	bounce?: number;
 	/** Only the search icon while closed (a collapsed sidebar). */
 	compact?: boolean;
+	/** As wide as its parent, closed and open, instead of [width]. */
+	fill?: boolean;
+	/** Told when the field opens or folds back. */
+	onOpenChange?: (open: boolean) => void;
+	/** While [compact], a click calls this instead of opening the field. */
+	onCompactClick?: () => void;
 };
 
 export function CommandButton({
@@ -104,6 +110,9 @@ export function CommandButton({
 	width = 300,
 	bounce = 30,
 	compact = false,
+	fill = false,
+	onOpenChange,
+	onCompactClick,
 }: Props) {
 	const root = useRef<HTMLDivElement>(null);
 	const button = useRef<HTMLButtonElement>(null);
@@ -153,22 +162,49 @@ export function CommandButton({
 		live.current = { modifiers, key, open };
 	});
 
-	// The closed width follows the button's own content.
+	// Filling, the width follows the parent (a sidebar folding or opening);
+	// otherwise the closed width follows the button's own content.
+	const target = () => {
+		if (fill) return root.current?.parentElement?.clientWidth ?? width;
+		return open ? width : (button.current?.scrollWidth ?? 40);
+	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: target reads the latest props.
 	useLayoutEffect(() => {
 		const W = springs.current.W;
 		tune(W, ...openSpring(bounce));
-		const closed = button.current?.scrollWidth ?? 40;
-		W.t = open ? width : closed;
+		W.t = target();
 		if (W.x === 0) W.x = W.t;
 		poke();
-	}, [open, width, bounce, poke]);
+	}, [open, width, bounce, fill, poke]);
 
 	useLayoutEffect(() => {
-		if (open) return;
-		const W = springs.current.W;
-		W.t = button.current?.scrollWidth ?? W.t;
+		if (open && !fill) return;
+		springs.current.W.t = target();
 		poke();
 	});
+
+	// A filling bar keeps up with its parent; it follows the sidebar's own
+	// spring, so it is set at once rather than chasing it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when fill changes.
+	useEffect(() => {
+		const parent = root.current?.parentElement;
+		if (!fill || !parent) return;
+		const ro = new ResizeObserver(() => {
+			const W = springs.current.W;
+			W.t = W.x = parent.clientWidth;
+			W.v = 0;
+			poke();
+		});
+		ro.observe(parent);
+		return () => ro.disconnect();
+	}, [fill]);
+
+	const told = useRef(open);
+	useEffect(() => {
+		if (told.current === open) return;
+		told.current = open;
+		onOpenChange?.(open);
+	}, [open, onOpenChange]);
 
 	useEffect(() => {
 		if (open) input.current?.focus({ preventScroll: true });
@@ -244,6 +280,7 @@ export function CommandButton({
 			ref={root}
 			className="cmd"
 			data-open={open || undefined}
+			data-fill={fill || undefined}
 			onPointerDown={() => !open && press(true)}
 			onPointerUp={() => press(false)}
 			onPointerLeave={() => press(false)}
@@ -290,7 +327,10 @@ export function CommandButton({
 						key.toUpperCase(),
 					].join('+')}
 					aria-expanded={false}
-					onClick={() => setOpen(true)}
+					onClick={() => {
+						if (compact && onCompactClick) onCompactClick();
+						else setOpen(true);
+					}}
 				>
 					<Search aria-hidden="true" />
 					{!compact && (

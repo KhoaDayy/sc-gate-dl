@@ -5,6 +5,7 @@ import {
 	formatTrackDuration,
 	type HistoryEntry,
 	isPlaylistLink,
+	loginView,
 	parseLinks,
 	queueGroup,
 } from './desktopApi';
@@ -72,4 +73,30 @@ test('filterHistory', () => {
 	expect(filterHistory(entries, 'tay').map((e) => e.id)).toEqual(['1']);
 	expect(filterHistory(entries, '', 'error').map((e) => e.id)).toEqual(['2']);
 	expect(filterHistory(entries, '  ').length).toBe(2);
+});
+
+describe('loginView', () => {
+	test('a working login offers to sign in again', () => {
+		expect(loginView('valid')).toEqual({
+			label: 'Signed in',
+			group: 'done',
+			action: 'Sign in again',
+		});
+		expect(loginView('present').label).toBe('Signed in');
+	});
+
+	test('a missing login asks to sign in', () => {
+		expect(loginView('missing')).toEqual({
+			label: 'Not signed in',
+			group: 'needs-you',
+			action: 'Sign in',
+		});
+	});
+
+	test('a dead login reads as signed out', () => {
+		for (const state of ['invalid', 'expired'] as const) {
+			expect(loginView(state).group).toBe('failed');
+		}
+		expect(loginView('unverifiable').label).toBe('Could not check');
+	});
 });
