@@ -18,7 +18,7 @@
 
 Paste a SoundCloud link and sc-gate-dl finds the gate behind its free download, unlocks it, converts the file and tags it with the track's SoundCloud metadata and artwork. It runs as a desktop app, a command line tool, a Web UI, or a userscript on soundcloud.com.
 
-This is a fork of [D3SOX/sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) with a redesigned desktop app.
+This is a fork of [D3SOX/sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) by [D3SOX](https://github.com/D3SOX), maintained by [KhoaDayy](https://github.com/KhoaDayy), with a redesigned desktop app. See [Credits](#credits).
 
 Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillHype, PumpYourSound, MyPressKit, Fangate, Backyard Mix, Bandcamp, and direct file links such as Dropbox and Google Drive.
 
@@ -123,3 +123,9 @@ The [userscript](docs/usage.md#-userscript) adds a download icon next to the sto
 | [Running on a server](docs/server.md) | You run sc-gate-dl on another machine. |
 | [HTTP API](docs/api.md) | You write a client for the API. |
 | [Releasing](docs/releasing.md) | You publish a new version of the Windows app. |
+
+## Credits
+
+sc-gate-dl was created by [D3SOX](https://github.com/D3SOX): the gate handling, the CLI, the Web UI, the HTTP API and the userscript come from [D3SOX/sc-gate-dl](https://github.com/D3SOX/sc-gate-dl). This fork, maintained by [KhoaDayy](https://github.com/KhoaDayy), adds the redesigned desktop app, the Windows installer with in-app updates, and the release workflow. Changes made here are in this repository's history.
+
+Like the original, it is licensed under the [GNU AGPL v3.0 or later](LICENSE). If you like the project, consider [supporting D3SOX](https://github.com/sponsors/D3SOX).

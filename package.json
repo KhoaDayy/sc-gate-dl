@@ -6,14 +6,25 @@
 	"workspaces": [
 		"webui"
 	],
+	"description": "Download SoundCloud tracks behind free download gates, tagged with their metadata and artwork",
+	"homepage": "https://github.com/KhoaDayy/sc-gate-dl#readme",
+	"bugs": {
+		"url": "https://github.com/KhoaDayy/sc-gate-dl/issues"
+	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/D3SOX/sc-gate-dl"
+		"url": "https://github.com/KhoaDayy/sc-gate-dl"
 	},
 	"author": {
-		"name": "D3SOX",
-		"url": "https://github.com/D3SOX"
+		"name": "KhoaDayy",
+		"url": "https://github.com/KhoaDayy"
 	},
+	"contributors": [
+		{
+			"name": "D3SOX",
+			"url": "https://github.com/D3SOX"
+		}
+	],
 	"license": "AGPL-3.0-or-later",
 	"scripts": {
 		"start": "bun run ./src/cli.ts",

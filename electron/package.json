@@ -5,7 +5,22 @@
 	"private": true,
 	"description": "sc-gate-dl desktop app",
 	"main": "main.cjs",
-	"author": "KhoaDayy",
+	"author": {
+		"name": "KhoaDayy",
+		"url": "https://github.com/KhoaDayy"
+	},
+	"contributors": [
+		{
+			"name": "D3SOX",
+			"url": "https://github.com/D3SOX"
+		}
+	],
+	"license": "AGPL-3.0-or-later",
+	"homepage": "https://github.com/KhoaDayy/sc-gate-dl#readme",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/KhoaDayy/sc-gate-dl"
+	},
 	"scripts": {
 		"start": "electron .",
 		"dist": "electron-builder --publish never"

@@ -22,7 +22,7 @@ With this setup, a server without a screen runs the gate browser (and Firefox fo
 On Arch Linux or Debian, this command does all the steps below. Run it as the user the services should run as:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/install-server.sh | bash
+curl -fsSL https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/install-server.sh | bash
 ```
 
 It installs the packages and Bun, clones sc-gate-dl to `~/sc-gate-dl` (set `SC_GATE_DL_DIR` for another folder), creates `.env`, asks for the VNC password, and starts the systemd user services. The API only starts once you're logged in to SoundCloud, so the script then runs `bun start --login` and you sign in through noVNC at `http://SERVER:6080/vnc.html`. Afterwards, check the gate values in `.env` as described in [Installation](installation.md#-1-create-the-env-file) and restart the app service.

@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         sc-gate-dl
-// @namespace    https://github.com/D3SOX/sc-gate-dl
+// @namespace    https://github.com/KhoaDayy/sc-gate-dl
 // @version      1.15.2
 // @description  Add sc-gate-dl download controls and remember your position in the SoundCloud feed
-// @author       D3SOX
+// @author       KhoaDayy, based on sc-gate-dl by D3SOX
 // @match        https://soundcloud.com/*
 // @match        https://www.soundcloud.com/*
-// @icon         https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/webui/public/icon-192.png
+// @icon         https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/webui/public/icon-192.png
 // @grant        GM_registerMenuCommand
 // @grant        GM_unregisterMenuCommand
 // @grant        GM_getValue
@@ -17,10 +17,10 @@
 // @connect      localhost
 // @connect      127.0.0.1
 // @run-at       document-idle
-// @homepageURL  https://github.com/D3SOX/sc-gate-dl
-// @supportURL   https://github.com/D3SOX/sc-gate-dl/issues
-// @downloadURL  https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/userscript/sc-gate-dl.user.js
-// @updateURL    https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/userscript/sc-gate-dl.user.js
+// @homepageURL  https://github.com/KhoaDayy/sc-gate-dl
+// @supportURL   https://github.com/KhoaDayy/sc-gate-dl/issues
+// @downloadURL  https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/userscript/sc-gate-dl.user.js
+// @updateURL    https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/userscript/sc-gate-dl.user.js
 // ==/UserScript==
 
 (() => {

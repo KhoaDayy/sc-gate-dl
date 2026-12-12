@@ -2578,12 +2578,21 @@ export default function App({
 						<p>
 							Built for personal use.{' '}
 							<a
-								href="https://github.com/D3SOX/sc-gate-dl"
+								href="https://github.com/KhoaDayy/sc-gate-dl"
 								target="_blank"
 								rel="noopener noreferrer"
 							>
 								Source on GitHub
 							</a>
+							, based on{' '}
+							<a
+								href="https://github.com/D3SOX/sc-gate-dl"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								sc-gate-dl by D3SOX
+							</a>
+							.
 						</p>
 					</footer>
 				)}

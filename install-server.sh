@@ -2,7 +2,7 @@
 # Sets up sc-gate-dl with the remote headed browser stack from docs/server.md:
 # Xvfb, x11vnc, noVNC and the app as systemd user services.
 #
-#   curl -fsSL https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/install-server.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/install-server.sh | bash
 #
 # Supports Arch Linux and Debian. Run it as the user the services should run
 # as, not as root. Running it again updates sc-gate-dl, rewrites the unit files
@@ -15,7 +15,7 @@ set -euo pipefail
 
 # Everything runs from main, so a download that breaks off runs nothing.
 main() {
-	local repo_url=https://github.com/D3SOX/sc-gate-dl.git
+	local repo_url=https://github.com/KhoaDayy/sc-gate-dl.git
 	local novnc_version=v1.7.0
 	local websockify_version=v0.13.0
 	local app_dir=${SC_GATE_DL_DIR:-$HOME/sc-gate-dl}
