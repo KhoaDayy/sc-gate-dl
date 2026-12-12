@@ -2206,7 +2206,7 @@ function HistoryPanel({
 						: 'No entries match.'}
 				</p>
 			) : (
-				<ol className="desk-card desk-list">
+				<ol className="desk-card desk-list desk-history-list">
 					{shown.map((entry) => {
 						const group =
 							entry.status === 'ready' ? 'done' : ('failed' as const);

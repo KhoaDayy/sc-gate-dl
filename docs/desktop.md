@@ -6,7 +6,7 @@
 bun run app
 ```
 
-![Downloads in the desktop app: one link bar in the middle of the page](images/desktop-launch.jpg)
+![Downloads in the desktop app: a link pasted, the download running through its steps, then the island asking to clean up](images/desktop-download.gif)
 
 The first run installs the Web UI's packages and builds it, which takes a minute. Later runs rebuild only when the Web UI's files changed.
 
