@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path';
 
-/** Set by `bun run build:app` (scripts/buildApp.ts) with `--define`. */
+/** Set by `bun run build:app` (tools/buildApp.ts) with `--define`. */
 declare const SC_GATE_DL_BUILD_COMMIT: string | undefined;
 
 /**
