@@ -208,6 +208,10 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		return stored === null ? window.innerWidth < 880 : stored === 'true';
 	});
 
+	// A folded sidebar opens while its search is open, then folds back.
+	const [peek, setPeek] = useState(false);
+	const folded = collapsed && !peek;
+
 	const settings = {
 		format,
 		setFormat: (value: Format) => {
@@ -289,17 +293,20 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 				}))}
 				current={view}
 				onPick={setView}
-				collapsed={collapsed}
+				collapsed={folded}
 				onToggle={() => {
-					writeStorage(NAV_COLLAPSED_KEY, collapsed ? 'false' : 'true');
-					setCollapsed(!collapsed);
+					writeStorage(NAV_COLLAPSED_KEY, folded ? 'false' : 'true');
+					setPeek(false);
+					setCollapsed(!folded);
 				}}
 				brand={<WeightWave text="sc-gate-dl" />}
 				top={
 					<CommandButton
 						label="Search"
-						placeholder="Search SoundCloud or paste a link"
-						compact={collapsed}
+						placeholder="Search or paste a link"
+						compact={folded}
+						fill
+						onOpenChange={(open) => setPeek(open && collapsed)}
 						onSearch={(query) => {
 							setView('search');
 							// The search view is mounted; let it render visible first.
@@ -315,7 +322,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 					<button
 						type="button"
 						className="nav-it"
-						title={collapsed ? 'Library folder' : undefined}
+						title={folded ? 'Library folder' : undefined}
 						onClick={() => void revealInFolder(null)}
 					>
 						<FolderOpen />
@@ -504,20 +511,18 @@ function StatusIsland({
 			),
 		};
 	} else {
+		// Nothing going on: the island shrinks to a dot and fades away.
 		label = 'Nothing downloading';
-		shape = {
-			key: 'idle',
-			width: 126,
-			height: 36,
-			content: (
-				<span className="isl-row isl-small">
-					<span className="isl-dot" aria-hidden="true" />
-					<span className="isl-idle">Ready</span>
-				</span>
-			),
-		};
+		shape = { key: 'idle', width: 36, height: 36, content: null };
 	}
-	return <MorphIsland shape={shape} label={label} onClick={onOpen} />;
+	return (
+		<MorphIsland
+			shape={shape}
+			label={label}
+			onClick={onOpen}
+			hidden={shape.key === 'idle'}
+		/>
+	);
 }
 
 function ProgressRing({ value }: { value: number }) {

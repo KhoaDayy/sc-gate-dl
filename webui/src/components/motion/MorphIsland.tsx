@@ -39,10 +39,13 @@ export function MorphIsland({
 	shape,
 	label,
 	onClick,
+	hidden = false,
 }: {
 	shape: IslandShape;
 	label: string;
 	onClick?: () => void;
+	/** Shrinks away; nothing to show. */
+	hidden?: boolean;
 }) {
 	const box = useRef<HTMLButtonElement>(null);
 	const layerEls = useRef(new Map<string, HTMLDivElement>());
@@ -145,6 +148,9 @@ export function MorphIsland({
 			ref={box as never}
 			type={onClick ? 'button' : undefined}
 			className="isl"
+			data-hidden={hidden || undefined}
+			aria-hidden={hidden || undefined}
+			tabIndex={hidden ? -1 : undefined}
 			aria-label={label}
 			onClick={onClick}
 		>

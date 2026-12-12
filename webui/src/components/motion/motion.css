@@ -183,7 +183,7 @@
 }
 
 .nav-search {
-	padding: 0 4px 8px;
+	padding: 0 0 8px;
 }
 
 .nav-listwrap {
@@ -1562,6 +1562,19 @@
 	will-change: width, height;
 }
 
+.isl {
+	transition:
+		opacity 200ms var(--ease-out),
+		scale 300ms var(--ease-out);
+}
+
+.isl[data-hidden] {
+	pointer-events: none;
+	opacity: 0;
+	scale: 0.6;
+	transition-delay: 120ms, 120ms;
+}
+
 .isl:focus-visible {
 	outline: 2px solid var(--focus);
 	outline-offset: 3px;
@@ -1674,17 +1687,6 @@
 
 .isl-fail {
 	color: #ff9b85;
-}
-
-.isl-dot {
-	width: 6px;
-	height: 6px;
-	background: rgb(255 255 255 / 45%);
-	border-radius: 50%;
-}
-
-.isl-idle {
-	color: rgb(255 255 255 / 70%);
 }
 
 /* ---------- Word roll ---------- */
@@ -1900,4 +1902,34 @@
 	.pbox-ring span {
 		animation-duration: 2s;
 	}
+}
+
+/* ---------- Command button filling the sidebar ---------- */
+.cmd[data-fill] {
+	height: 44px;
+	border-radius: var(--radius);
+}
+
+.cmd[data-fill] .cmd-button,
+.cmd[data-fill] .cmd-field {
+	gap: 12px;
+	width: 100%;
+	height: 44px;
+	padding: 0 10px 0 14px;
+	font-size: 0.9375rem;
+}
+
+/* The icon lines up with the sidebar's own icons. */
+.cmd[data-fill] .lucide {
+	width: 20px;
+	height: 20px;
+	stroke-width: 1.75;
+}
+
+.cmd[data-fill] .cmd-label {
+	margin-left: 0;
+}
+
+.cmd[data-fill] .cmd-keys {
+	margin-left: auto;
 }

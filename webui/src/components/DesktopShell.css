@@ -127,14 +127,20 @@
 	padding: 0 12px;
 }
 
+.desk-inline-form,
 .desk-filters {
 	display: flex;
 	align-items: center;
 	gap: 12px;
 }
 
+.desk-inline-form .desk-input,
 .desk-filters .desk-input {
 	flex: 1;
+}
+
+.desk-inline-form .btn-small {
+	min-height: 44px;
 }
 
 /* Segmented radios */
