@@ -110,7 +110,7 @@ export function SwipeDeck({ cards, onDecide, keepLabel, skipLabel }: Props) {
 				el.style.opacity = String(clamp(3.6 - depth, 0, 1));
 				// No shadows: each card behind is a step darker.
 				el.style.filter =
-					depth > 0.01 ? `brightness(${1 - Math.min(depth, 3) * 0.22})` : '';
+					depth > 0.01 ? `brightness(${1 - Math.min(depth, 3) * 0.04})` : '';
 				el.style.zIndex = String(s.flying ? 50 : 40 - Math.round(s.d.t));
 				const keep = el.querySelector<HTMLElement>('.deck-stamp-keep');
 				const skip = el.querySelector<HTMLElement>('.deck-stamp-skip');

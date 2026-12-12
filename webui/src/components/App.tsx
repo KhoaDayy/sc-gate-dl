@@ -1584,7 +1584,7 @@ export default function App() {
 		<div
 			className={`app${embedded ? ' is-embedded' : ''}${step === 'url' ? ' is-start' : ''}`}
 		>
-			<Toaster richColors closeButton theme="dark" />
+			<Toaster closeButton theme="light" position="bottom-center" />
 			<ConfirmDialog
 				ref={initializeLoginsDialogRef}
 				title="Initialize logins?"

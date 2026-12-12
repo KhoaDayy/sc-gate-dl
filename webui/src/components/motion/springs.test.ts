@@ -15,15 +15,16 @@ describe('springs', () => {
 		expect(s.x).toBe(100);
 	});
 
-	test('a bouncy spring overshoots, a stiff one does not', () => {
-		const bouncy = S(0, ...SPRINGS.pop);
-		bouncy.t = 1;
+	test('a loose spring overshoots a little, never bounces', () => {
+		const loose = S(0, ...SPRINGS.pop);
+		loose.t = 1;
 		let peak = 0;
 		for (let i = 0; i < 480; i++) {
-			step(bouncy, 1 / 240);
-			peak = Math.max(peak, bouncy.x);
+			step(loose, 1 / 240);
+			peak = Math.max(peak, loose.x);
 		}
-		expect(peak).toBeGreaterThan(1.05);
+		expect(peak).toBeGreaterThan(1.01);
+		expect(peak).toBeLessThan(1.06);
 
 		const follow = S(0);
 		tune(follow, ...SPRINGS.follow);

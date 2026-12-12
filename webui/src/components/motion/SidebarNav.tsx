@@ -123,6 +123,8 @@ export function SidebarNav<Id extends string>({
 
 	useLayoutEffect(() => {
 		const index = items.findIndex((item) => item.id === current);
+		// A view that is not in the list, such as search, shows no highlight.
+		highlight.current?.toggleAttribute('data-hidden', index < 0);
 		const button = list.current?.children[index]?.firstElementChild;
 		if (!(button instanceof HTMLElement)) return;
 		const st = s.current;
