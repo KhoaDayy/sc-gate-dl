@@ -268,3 +268,54 @@ const RUNNING_LABELS: Record<string, string> = {
 export function runningLabel(stage: QueueStage): string {
 	return RUNNING_LABELS[stage] ?? 'Working';
 }
+
+/** A `.env` setting the app edits (see src/appConfig.ts). */
+export interface ConfigField {
+	key: string;
+	group: 'gate' | 'handles' | 'network';
+	label: string;
+	kind: 'text' | 'email' | 'secret' | 'switch';
+	hint?: string;
+	placeholder?: string;
+	required?: boolean;
+}
+
+export interface ConfigValue {
+	key: string;
+	value: string | boolean | null;
+	set: boolean;
+}
+
+export interface AppConfig {
+	fields: ConfigField[];
+	values: ConfigValue[];
+	missing: string[];
+}
+
+/**
+ * What a Save sends: only fields that changed. A secret goes only when typed
+ * or cleared, since the app never has its value.
+ */
+export function configChanges(
+	fields: ConfigField[],
+	saved: ConfigValue[],
+	draft: Record<string, string | boolean>,
+	cleared: ReadonlySet<string>,
+): Record<string, string | boolean> {
+	const changes: Record<string, string | boolean> = {};
+	for (const field of fields) {
+		const before = saved.find((v) => v.key === field.key);
+		const now = draft[field.key];
+		if (field.kind === 'secret') {
+			if (typeof now === 'string' && now.trim()) changes[field.key] = now;
+			else if (cleared.has(field.key) && before?.set) changes[field.key] = '';
+			continue;
+		}
+		if (now === undefined) continue;
+		const was = before?.value ?? (field.kind === 'switch' ? false : '');
+		if (typeof now === 'string' ? now.trim() !== was : now !== was) {
+			changes[field.key] = typeof now === 'string' ? now.trim() : now;
+		}
+	}
+	return changes;
+}

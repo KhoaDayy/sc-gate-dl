@@ -672,3 +672,81 @@ ol.desk-card.desk-list {
 	flex-shrink: 0;
 	white-space: nowrap;
 }
+
+/* ---------- Setup: Gate details and the Downloads reminder ---------- */
+.dl-setup {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	align-items: center;
+	justify-content: center;
+	margin: 16px 0 0;
+	font-size: 0.875rem;
+	color: var(--type-soft);
+}
+
+.dl-setup .btn-text .lucide {
+	width: 16px;
+	height: 16px;
+}
+
+.cfg-grid {
+	align-self: stretch;
+	margin-top: 12px;
+	row-gap: 16px;
+}
+
+.cfg-field {
+	align-content: start;
+}
+
+.cfg-field[data-key="SC_COMMENT"] {
+	grid-column: 1 / -1;
+}
+
+.cfg-input {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.cfg-input .desk-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.cfg-input .desk-input[aria-invalid] {
+	border-color: var(--accent);
+}
+
+.cfg-hint {
+	font-size: 0.75rem;
+	color: var(--type-soft);
+}
+
+.cfg-required {
+	color: var(--accent-ink);
+}
+
+.cfg-switch {
+	display: flex;
+	margin-top: 20px;
+}
+
+.cfg-switch .desk-subtitle {
+	font-size: 0.9375rem;
+}
+
+.cfg-actions {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: flex-end;
+	padding-top: 16px;
+}
+
+.cfg-note {
+	margin: 0;
+	font-size: 0.8125rem;
+	color: var(--accent-ink);
+}

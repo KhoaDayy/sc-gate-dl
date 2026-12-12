@@ -57,3 +57,6 @@ data/
 
 # why the desktop server last stopped
 .last-crash.json
+
+# packaged app (bun run build:app)
+release

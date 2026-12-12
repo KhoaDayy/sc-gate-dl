@@ -27,6 +27,7 @@
 		"serve": "bun run build:webui && bun run --parallel start:server start:webui",
 		"app": "bun run ./src/desktop.ts",
 		"app:shortcut": "bun run ./src/desktopShortcut.ts",
+		"build:app": "bun run ./scripts/buildApp.ts",
 		"lint": "biome check .",
 		"lint:fix": "biome check --fix .",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p webui",

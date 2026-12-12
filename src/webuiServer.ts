@@ -1,7 +1,8 @@
-import { resolve, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
+import { APP_ROOT } from './appPaths';
 
 const WEBUI_PORT = 4321;
-const DIST_DIR = resolve(import.meta.dir, '../webui/dist');
+const DIST_DIR = join(APP_ROOT, 'webui', 'dist');
 
 // The userscript embeds the Web UI on soundcloud.com, which Chrome treats as
 // a public page loading a private-network one.

@@ -49,6 +49,17 @@ Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillH
 
 ## Getting started
 
+### Windows app
+
+Download `sc-gate-dl-windows-x64.zip` from the [latest release](https://github.com/KhoaDayy/sc-gate-dl/releases/latest), unzip it anywhere, and open `sc-gate-dl.exe`. You also need [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`.
+
+Everything is set up inside the app: **Settings → Accounts** signs in to SoundCloud and Spotify, and **Settings → Gate details** holds your comment, name, email and proxies. Until that is done, Downloads says what is missing. The app keeps `.env`, the browser profile and its logs in its own folder.
+
+> [!NOTE]
+> Windows may warn about an unknown publisher the first time, since the app is not signed. Choose **More info → Run anyway**.
+
+### From source
+
 You need [Bun](https://bun.sh), [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`, and a SoundCloud account. [Firefox](https://www.mozilla.org/firefox/) is recommended for signing in. [Installation](docs/installation.md) lists every requirement.
 
 > [!WARNING]
@@ -58,11 +69,9 @@ You need [Bun](https://bun.sh), [ffmpeg](https://ffmpeg.org) and [yt-dlp](https:
 git clone https://github.com/KhoaDayy/sc-gate-dl
 cd sc-gate-dl
 bun install
-cp .env.example .env   # set SC_COMMENT, and GATE_NAME and GATE_EMAIL if you like
-bun start --login      # sign in to SoundCloud and Spotify once
 ```
 
-Then open the desktop app:
+Then open the desktop app and set it up in Settings, as above:
 
 ```bash
 bun run app

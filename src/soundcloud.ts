@@ -1,5 +1,8 @@
 import { confirm } from '@inquirer/prompts';
-import Soundcloud, {
+import {
+	// The named export: a bundled app (`bun build --compile`) gets the
+	// module object, not the class, from this CommonJS package's default.
+	Soundcloud,
 	type SoundcloudPlaylist,
 	type SoundcloudTrack,
 	type SoundcloudTrackSearch,
