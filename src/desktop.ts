@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { apiPortFromEnv } from './apiPort';
 import { libraryDirFromEnv } from './libraryDestination';
+import { readHeadCommit } from './updateCheck';
 import { createWebuiHandler } from './webuiServer';
 
 /**
@@ -169,6 +170,62 @@ async function waitForApi(
 	return false;
 }
 
+/** The commit a running server started from, or null when it does not say. */
+async function runningCommit(apiUrl: string): Promise<string | null> {
+	try {
+		const response = await fetch(`${apiUrl}/api/version`, {
+			signal: AbortSignal.timeout(5000),
+		});
+		const body = (await response.json()) as { commit?: unknown };
+		return typeof body.commit === 'string' ? body.commit : null;
+	} catch {
+		return null;
+	}
+}
+
+/** True when the running app started from another commit than this checkout. */
+export function isOlderInstance(
+	running: string | null,
+	local: string | null,
+): boolean {
+	return Boolean(running && local && running !== local);
+}
+
+function portIsFree(port: number): boolean {
+	try {
+		Bun.serve({
+			hostname: '127.0.0.1',
+			port,
+			fetch: () => new Response(),
+		}).stop(true);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * After asking an older app to close: its launcher either quits too, or (an
+ * older launcher) starts its server again, which then runs the new code.
+ */
+async function waitForReplacement(
+	apiUrl: string,
+	commit: string,
+	timeoutMs = 30_000,
+): Promise<'restarted' | 'gone' | 'stuck'> {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		const caps = await fetchCapabilities(apiUrl);
+		if (caps?.desktop) {
+			if ((await runningCommit(apiUrl)) === commit) return 'restarted';
+		} else if (!caps && portIsFree(WEBUI_PORT)) {
+			return 'gone';
+		}
+		await Bun.sleep(500);
+	}
+	return 'stuck';
+}
+
 function findAppBrowser(): string | null {
 	for (const candidate of appBrowserCandidates()) {
 		if (candidate.includes('/') || candidate.includes('\\')) {
@@ -231,9 +288,39 @@ async function main(): Promise<void> {
 
 	const running = await fetchCapabilities(apiUrl);
 	if (running?.desktop) {
-		console.log('sc-gate-dl is already running; opening another window.');
-		await openWindow();
-		return;
+		const [theirs, ours] = await Promise.all([
+			runningCommit(apiUrl),
+			readHeadCommit(ROOT),
+		]);
+		if (!ours || !isOlderInstance(theirs, ours)) {
+			console.log('sc-gate-dl is already running; opening another window.');
+			await openWindow();
+			return;
+		}
+		console.log(
+			'An older version of sc-gate-dl is running. Closing it to open this one...',
+		);
+		await ensureWebuiBuild();
+		try {
+			await fetch(`${apiUrl}/api/shutdown`, {
+				method: 'POST',
+				signal: AbortSignal.timeout(2000),
+			});
+		} catch {
+			// Closing already, or not answering: wait and see below.
+		}
+		const result = await waitForReplacement(apiUrl, ours);
+		if (result === 'restarted') {
+			console.log('sc-gate-dl is updated; opening a window.');
+			await openWindow();
+			return;
+		}
+		if (result === 'stuck') {
+			console.error(
+				'The older sc-gate-dl did not close. Close its window and the terminal it runs in, then run "bun run app" again.',
+			);
+			process.exit(1);
+		}
 	}
 	if (running) {
 		console.error(
@@ -271,6 +358,11 @@ async function main(): Promise<void> {
 		const started = Date.now();
 		void server.exited.then((code) => {
 			if (quitting) return;
+			// A clean exit was asked for (a newer app replacing this one): quit too.
+			if (code === 0) {
+				void quit();
+				return;
+			}
 			// Restart after a crash, but not when it cannot start at all (config).
 			if (Date.now() - started > 15_000) {
 				console.error(

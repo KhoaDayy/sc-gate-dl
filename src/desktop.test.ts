@@ -6,6 +6,7 @@ import {
 	appBrowserCandidates,
 	appWindowArgs,
 	defaultLibraryDir,
+	isOlderInstance,
 	openUrlCommand,
 	webuiBuildIsStale,
 	windowProfileDir,
@@ -116,5 +117,16 @@ describe('desktop shortcut', () => {
 		expect(script).toContain("$link.Arguments = 'run app'");
 		expect(script).toContain("$link.WorkingDirectory = 'C:\\sc'");
 		expect(script).not.toContain('IconLocation');
+	});
+});
+
+describe('isOlderInstance', () => {
+	test('another commit is older', () => {
+		expect(isOlderInstance('aaa', 'bbb')).toBe(true);
+	});
+	test('the same commit, or an unknown one, is not', () => {
+		expect(isOlderInstance('aaa', 'aaa')).toBe(false);
+		expect(isOlderInstance(null, 'aaa')).toBe(false);
+		expect(isOlderInstance('aaa', null)).toBe(false);
 	});
 });
