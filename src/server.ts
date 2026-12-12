@@ -34,6 +34,12 @@ import { resolveGateIdentityEnv, setEnvValues } from './envFile';
 import { FangateDownloader } from './fangate';
 import { findFirefox, firefoxDisabled } from './firefoxLogin';
 import { GaterushDownloader } from './gaterush';
+import {
+	checkSoundcloudLogin,
+	checkSpotifyCookies,
+	type LoginProvider,
+	runGuidedLogin,
+} from './guidedLogin';
 import { HypedditDownloader } from './hypeddit';
 import { HypedditHttpDownloader } from './hypedditHttp';
 import {
@@ -135,8 +141,21 @@ void serverVersion();
 const REVIEW_TAGS = reviewTagsFromEnv();
 /** Initialize logins runs one at a time; see its route. */
 let loginsInitializing = false;
+/** The desktop app's sign-in: which provider is open, and how the last one ended. */
+let signingIn: LoginProvider | null = null;
+let lastSignIn: {
+	provider: LoginProvider;
+	ok: boolean;
+	message: string;
+} | null = null;
 
-const soundcloudClient = new SoundcloudClient();
+/** Replaced after a sign-in, so new tokens are used without a restart. */
+/** The last checked login states, answered while a sign-in is open. */
+let loginStates: {
+	soundcloud: Awaited<ReturnType<typeof checkSoundcloudLogin>>;
+	spotify: Awaited<ReturnType<typeof checkSpotifyCookies>>;
+} | null = null;
+let soundcloudClient = new SoundcloudClient();
 const audioProcessor = new AudioProcessor(
 	ffmpegBin,
 	ffprobeBin,
@@ -1403,11 +1422,85 @@ const server = Bun.serve({
 			},
 		},
 
+		'/api/logins': {
+			GET: desktopRoute(async () => {
+				// While a sign-in is open the app polls; keep SoundCloud out of it.
+				if (!signingIn || !loginStates) {
+					const [soundcloud, spotify] = await Promise.all([
+						checkSoundcloudLogin(),
+						checkSpotifyCookies(),
+					]);
+					loginStates = { soundcloud, spotify };
+				}
+				return jsonResponse({
+					...loginStates,
+					signingIn,
+					last: lastSignIn,
+					warning:
+						firefoxDisabled() || findFirefox() ? null : FIREFOX_MISSING_WARNING,
+				});
+			}),
+		},
+
+		'/api/logins/:provider': {
+			// Starts a sign-in in a visible browser and answers at once; the app
+			// polls GET /api/logins, since a sign-in can outlast a request.
+			POST: desktopRoute(async (req) => {
+				const provider = req.params.provider;
+				if (provider !== 'soundcloud' && provider !== 'spotify') {
+					return jsonResponse({ error: 'Unknown account' }, { status: 404 });
+				}
+				if (signingIn || loginsInitializing) {
+					return jsonResponse(
+						{ error: 'Finish the sign-in that is already open first.' },
+						{ status: 409 },
+					);
+				}
+				signingIn = provider;
+				lastSignIn = null;
+				const lines: string[] = [];
+				void runGuidedLogin([provider], {
+					log: (line) => {
+						lines.push(line);
+						console.log(line);
+					},
+				})
+					.then((done) => {
+						const ok = done.includes(provider);
+						if (ok && provider === 'soundcloud') {
+							soundcloudClient = new SoundcloudClient();
+						}
+						const failed = lines.findLast((line) =>
+							/ login failed: /.test(line),
+						);
+						lastSignIn = {
+							provider,
+							ok,
+							message: ok
+								? 'Signed in'
+								: (failed?.replace(/^\w+ login failed: /, '') ??
+									'The sign-in did not finish.'),
+						};
+					})
+					.catch((error) => {
+						lastSignIn = {
+							provider,
+							ok: false,
+							message: error instanceof Error ? error.message : String(error),
+						};
+					})
+					.finally(() => {
+						signingIn = null;
+					});
+				return jsonResponse({ started: true }, { status: 202 });
+			}),
+		},
+
 		'/api/logins/initialize': {
 			POST: async () => {
 				// A second browser on the same profile cannot start while the
 				// first sign-in still runs.
-				if (loginsInitializing) {
+				if (loginsInitializing || signingIn) {
 					return jsonResponse(
 						{
 							error:

@@ -656,3 +656,19 @@ ol.desk-card.desk-list {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+.desk-account {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.desk-account-warning {
+	padding-top: 4px;
+}
+
+.desk-switch-row > button {
+	flex-shrink: 0;
+	white-space: nowrap;
+}

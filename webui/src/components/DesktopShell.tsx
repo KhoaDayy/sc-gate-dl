@@ -9,6 +9,7 @@ import {
 	History,
 	Layers,
 	LayoutList,
+	LogIn,
 	RotateCcw,
 	Settings,
 	Trash2,
@@ -40,7 +41,10 @@ import {
 	type HistoryEntry,
 	isPlaylistLink,
 	isQueueItemBusy,
+	type Logins,
+	loginView,
 	type Playlist,
+	type LoginProvider as Provider,
 	parseLinks,
 	type QueueItem,
 	queueGroup,
@@ -395,11 +399,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						/>
 					)}
 					{view === 'settings' && (
-						<SettingsPanel
-							browserModes={browserModes}
-							onOpenSearch={() => setView('search')}
-							{...settings}
-						/>
+						<SettingsPanel browserModes={browserModes} {...settings} />
 					)}
 				</main>
 			)}
@@ -1157,6 +1157,130 @@ function TagForm({
 	);
 }
 
+const PROVIDERS: { id: Provider; name: string; hint: string }[] = [
+	{
+		id: 'soundcloud',
+		name: 'SoundCloud',
+		hint: 'Gates follow, like and comment with this account. Search and Clean up use it too.',
+	},
+	{
+		id: 'spotify',
+		name: 'Spotify',
+		hint: 'Only some gates ask for it.',
+	},
+];
+
+/**
+ * SoundCloud and Spotify sign-in. A sign-in opens a browser window on this
+ * computer; the card waits for it and says how it went.
+ */
+function Accounts() {
+	const [logins, setLogins] = useState<Logins | null>(null);
+	const [starting, setStarting] = useState<Provider | null>(null);
+	const waiting = logins?.signingIn ?? starting;
+	// Set while a sign-in is open, so its result is told once when it ends.
+	const wasOpen = useRef(false);
+
+	const load = useCallback(async () => {
+		try {
+			const next = await api<Logins>('/api/logins');
+			setLogins(next);
+			if (next.signingIn) wasOpen.current = true;
+			else if (wasOpen.current) {
+				wasOpen.current = false;
+				const last = next.last;
+				const name = last?.provider === 'spotify' ? 'Spotify' : 'SoundCloud';
+				if (last?.ok) toast.success(`Signed in to ${name}`);
+				else
+					toast.error(`${name} sign-in did not finish`, {
+						description: last?.message,
+					});
+			}
+		} catch (error) {
+			toast.error('Could not check the accounts', {
+				description: errorText(error),
+			});
+		}
+	}, []);
+
+	useEffect(() => {
+		void load();
+	}, [load]);
+
+	// Poll while a sign-in window is open.
+	useEffect(() => {
+		if (!logins?.signingIn) return;
+		const timer = window.setInterval(() => void load(), 1500);
+		return () => window.clearInterval(timer);
+	}, [logins?.signingIn, load]);
+
+	const signIn = async (provider: Provider) => {
+		setStarting(provider);
+		try {
+			await postJson(`/api/logins/${provider}`, {});
+			wasOpen.current = true;
+		} catch (error) {
+			toast.error('Could not start the sign-in', {
+				description: errorText(error),
+			});
+		} finally {
+			setStarting(null);
+			await load();
+		}
+	};
+
+	return (
+		<>
+			{PROVIDERS.map(({ id, name, hint }) => {
+				const state = logins?.[id];
+				const view = state ? loginView(state) : null;
+				const open = waiting === id;
+				return (
+					<section key={id} className="desk-setting desk-switch-row">
+						<div className="desk-switch-text">
+							<h2 className="desk-subtitle desk-account">
+								{name}
+								<span
+									className="desk-status"
+									data-group={open ? 'active' : (view?.group ?? 'active')}
+								>
+									<ScrambleText
+										text={
+											open ? 'Waiting for you' : (view?.label ?? 'Checking')
+										}
+									/>
+								</span>
+							</h2>
+							<p className="desk-hint">
+								{open
+									? 'Finish signing in in the browser window that opened. It closes by itself when you are done.'
+									: hint}
+							</p>
+						</div>
+						<button
+							type="button"
+							className={
+								view?.group === 'done'
+									? 'btn-secondary btn-small'
+									: 'btn-primary btn-small'
+							}
+							disabled={!logins || waiting !== null}
+							aria-busy={open}
+							onClick={() => void signIn(id)}
+						>
+							<LogIn />
+							{open ? 'Signing in' : (view?.action ?? 'Sign in')}
+						</button>
+					</section>
+				);
+			})}
+			{logins?.warning && (
+				<p className="desk-hint desk-account-warning">{logins.warning}</p>
+			)}
+		</>
+	);
+}
+
 /** A loaded playlist: pick its tracks as a list, or one card at a time. */
 function PlaylistPicker({
 	playlist,
@@ -1537,7 +1661,6 @@ function SettingsPanel({
 	setBrowserMode,
 	reviewTags,
 	setReviewTags,
-	onOpenSearch,
 }: {
 	browserModes: string[];
 	format: Format;
@@ -1546,7 +1669,6 @@ function SettingsPanel({
 	setBrowserMode: (value: string) => void;
 	reviewTags: boolean;
 	setReviewTags: (on: boolean) => void;
-	onOpenSearch: () => void;
 }) {
 	const panel = useRef<HTMLElement>(null);
 	useStaggerIn(panel);
@@ -1787,22 +1909,7 @@ function SettingsPanel({
 			</div>
 
 			<div className="desk-card desk-settings-card">
-				<section className="desk-setting desk-switch-row">
-					<div className="desk-switch-text">
-						<h2 className="desk-subtitle">Sign in</h2>
-						<p className="desk-hint">
-							Sign-in to SoundCloud and Spotify lives in the menu next to the
-							name in Search.
-						</p>
-					</div>
-					<button
-						type="button"
-						className="btn-secondary btn-small"
-						onClick={onOpenSearch}
-					>
-						Open Search
-					</button>
-				</section>
+				<Accounts />
 				<section className="desk-setting desk-switch-row">
 					<div className="desk-switch-text">
 						<h2 className="desk-subtitle">Clean up SoundCloud</h2>
