@@ -325,6 +325,13 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						compact={folded}
 						fill
 						onOpenChange={(open) => setPeek(open && collapsed)}
+						onCompactClick={() => {
+							// Folded, the icon goes to the link bar in the middle of Downloads.
+							setView('downloads');
+							requestAnimationFrame(() =>
+								document.getElementById('queue-links')?.focus(),
+							);
+						}}
 						onSearch={(query) => {
 							setView('search');
 							// The search view is mounted; let it render visible first.

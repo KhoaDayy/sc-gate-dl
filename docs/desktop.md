@@ -48,7 +48,7 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 | ![A download waiting for its tags, cleaned up](images/desktop-tags.jpg) | ![Settings: the tag check switch and Clean up SoundCloud](images/desktop-settings-cleanup.jpg) |
 | **Checking tags.** The promo text is already gone; *Undo cleanup* puts it back, *Save* writes the tags and moves the file into the library. | **Tags and account cleanup in Settings.** Turn the tag check off to save straight away. Hold *Hold to clean up* to clean the gates' SoundCloud account. |
 | ![Search with a track downloading](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |
-| **Search.** One track at a time, with its four steps. *Downloads* at the top goes back. | **Folded sidebar.** The sidebar starts folded to icons. The arrow at the top opens or folds it; the app remembers your choice. |
+| **Search.** One track at a time, with its four steps. *Downloads* at the top goes back. | **Folded sidebar.** The sidebar starts folded to icons. The arrow at the top opens or folds it; the app remembers your choice. Folded, the search icon jumps to the link bar in the middle of Downloads; Ctrl+K still opens Search. |
 
 ## 🎨 Look
 

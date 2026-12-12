@@ -98,6 +98,8 @@ type Props = {
 	fill?: boolean;
 	/** Told when the field opens or folds back. */
 	onOpenChange?: (open: boolean) => void;
+	/** While [compact], a click calls this instead of opening the field. */
+	onCompactClick?: () => void;
 };
 
 export function CommandButton({
@@ -110,6 +112,7 @@ export function CommandButton({
 	compact = false,
 	fill = false,
 	onOpenChange,
+	onCompactClick,
 }: Props) {
 	const root = useRef<HTMLDivElement>(null);
 	const button = useRef<HTMLButtonElement>(null);
@@ -324,7 +327,10 @@ export function CommandButton({
 						key.toUpperCase(),
 					].join('+')}
 					aria-expanded={false}
-					onClick={() => setOpen(true)}
+					onClick={() => {
+						if (compact && onCompactClick) onCompactClick();
+						else setOpen(true);
+					}}
 				>
 					<Search aria-hidden="true" />
 					{!compact && (
