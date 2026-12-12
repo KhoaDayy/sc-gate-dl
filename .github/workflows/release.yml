@@ -7,8 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to attach the build to (builds the branch this run starts on)
-        required: true
+        description: Release tag to attach the build to (builds the branch this run starts on); leave empty to only build and test
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -46,6 +47,8 @@ jobs:
           Set-Content fakebin/ffmpeg.cmd "@exit /b 0"
           Set-Content fakebin/ffprobe.cmd "@exit /b 0"
           $env:PATH = "$PWD\fakebin;$env:PATH"
+          # What the server writes goes here, not into the folder that ships.
+          $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\server-data"
           $env:SC_GATE_DL_DESKTOP = "1"
           $env:SC_GATE_DL_PORT = "3990"
           $server = Start-Process -FilePath "$dir/sc-gate-dl.exe" -ArgumentList "--server" -PassThru -NoNewWindow
@@ -59,14 +62,45 @@ jobs:
           }
           Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           if (-not $ok) { throw "The packaged server did not answer" }
-          Remove-Item -Force "$dir/.last-crash.json", "$dir/.env" -ErrorAction SilentlyContinue
-          Remove-Item -Recurse -Force "$dir/browser-data", "$dir/downloads", "$dir/logs" -ErrorAction SilentlyContinue
 
-      - name: Zip
+      - name: Build the installer
+        working-directory: electron
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          version="${TAG#v}"
+          npx electron-builder --win nsis --publish never -c.extraMetadata.version="${version:-0.0.0}"
+
+      - name: Smoke test the installed app
         shell: pwsh
-        run: Compress-Archive -Path release/sc-gate-dl-windows-x64 -DestinationPath sc-gate-dl-windows-x64.zip
+        run: |
+          $env:PATH = "$PWD\fakebin;$env:PATH"
+          $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\app-data"
+          $app = Start-Process -FilePath "electron/dist/win-unpacked/sc-gate-dl.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 90 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $page = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4321/
+              $caps = Invoke-RestMethod http://127.0.0.1:3000/api/capabilities
+              $ok = $page.StatusCode -eq 200 -and $caps.desktop -eq $true
+            } catch {}
+          }
+          taskkill /PID $app.Id /T /F | Out-Null
+          Get-Content "$env:SC_GATE_DL_DATA_DIR\sc-gate-dl.log" -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "The app did not start its server" }
+
+      - name: Keep the installer as a run artifact
+        if: env.TAG == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sc-gate-dl-setup
+          path: electron/dist/sc-gate-dl-Setup-*.exe
 
       - name: Attach to the release
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ env.TAG }}" sc-gate-dl-windows-x64.zip --clobber
+        shell: bash
+        run: |
+          gh release upload "$TAG" electron/dist/sc-gate-dl-Setup-*.exe --clobber

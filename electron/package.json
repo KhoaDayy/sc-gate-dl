@@ -1,0 +1,55 @@
+{
+	"name": "sc-gate-dl",
+	"productName": "sc-gate-dl",
+	"version": "0.0.0",
+	"private": true,
+	"description": "sc-gate-dl desktop app",
+	"main": "main.cjs",
+	"author": "KhoaDayy",
+	"scripts": {
+		"start": "electron .",
+		"dist": "electron-builder --publish never"
+	},
+	"devDependencies": {
+		"electron": "45.7.0",
+		"electron-builder": "26.18.0"
+	},
+	"build": {
+		"appId": "com.khoadayy.sc-gate-dl",
+		"productName": "sc-gate-dl",
+		"directories": {
+			"output": "dist",
+			"buildResources": "build"
+		},
+		"files": [
+			"main.cjs",
+			"build/icon.png"
+		],
+		"extraResources": [
+			{
+				"from": "../release/sc-gate-dl-windows-x64",
+				"to": "server",
+				"filter": [
+					"**/*",
+					"!.env.example",
+					"!README.txt"
+				]
+			}
+		],
+		"win": {
+			"target": "nsis",
+			"icon": "build/icon.png"
+		},
+		"nsis": {
+			"oneClick": false,
+			"perMachine": false,
+			"allowToChangeInstallationDirectory": true,
+			"createDesktopShortcut": true,
+			"shortcutName": "sc-gate-dl",
+			"artifactName": "sc-gate-dl-Setup-${version}.exe"
+		},
+		"linux": {
+			"target": "dir"
+		}
+	}
+}

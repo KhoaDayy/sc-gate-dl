@@ -22,6 +22,20 @@ export const APP_ROOT = PACKAGED
 	? dirname(process.execPath)
 	: resolve(import.meta.dir, '..');
 
+/**
+ * Where the app keeps what it writes (`.env`, browser-data, logins, the crash
+ * report). The installed app sets `SC_GATE_DL_DATA_DIR` to a folder under
+ * AppData, since its install folder is not the user's to write; otherwise it
+ * is `APP_ROOT`.
+ */
+export function dataDir(
+	env: Record<string, string | undefined> = process.env,
+	root: string = APP_ROOT,
+): string {
+	const dir = env.SC_GATE_DL_DATA_DIR?.trim();
+	return dir ? resolve(dir) : root;
+}
+
 /** The commit the packaged app was built from; null when run from source. */
 export const BUILD_COMMIT: string | null =
 	typeof SC_GATE_DL_BUILD_COMMIT === 'string' ? SC_GATE_DL_BUILD_COMMIT : null;
