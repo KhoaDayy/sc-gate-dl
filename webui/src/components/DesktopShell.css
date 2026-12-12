@@ -618,8 +618,41 @@ ol.desk-card.desk-list {
 	margin-left: -12px;
 }
 
+.dl-tags {
+	display: grid;
+	gap: 12px;
+}
+
+.dl-tag-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px 12px;
+}
+
+.dl-tag {
+	display: grid;
+	gap: 4px;
+}
+
+.dl-tag-label {
+	font-size: 0.8125rem;
+	color: var(--type-soft);
+}
+
+.dl-tag .desk-input {
+	height: 36px;
+}
+
+.dl-tags .dl-actions > :last-child {
+	margin-left: auto;
+}
+
 @media (width < 640px) {
 	.dl-more {
 		padding-left: 16px;
+	}
+
+	.dl-tag-grid {
+		grid-template-columns: minmax(0, 1fr);
 	}
 }

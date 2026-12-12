@@ -1,6 +1,7 @@
 import {
 	ArrowLeft,
 	ArrowRight,
+	BrushCleaning,
 	Check,
 	ChevronDown,
 	Download,
@@ -23,7 +24,14 @@ import {
 	useState,
 } from 'react';
 import { toast } from 'sonner';
-import App, { EXTERNAL_SEARCH_EVENT } from './App';
+import App, {
+	CLEANUP_SOUNDCLOUD_DESCRIPTION,
+	cleanMetadataFields,
+	cleanUpSoundcloudAccount,
+	EXTERNAL_SEARCH_EVENT,
+	type Metadata,
+	metadataNeedsCleanup,
+} from './App';
 import { resolveApiBase } from './apiBase';
 import {
 	filterHistory,
@@ -81,6 +89,7 @@ const TABS: { id: View; label: string; icon: ReactNode }[] = [
 const QUEUE_FORMAT_KEY = 'sc-gate-dl-queue-format';
 const NAV_COLLAPSED_KEY = 'sc-gate-dl-nav-collapsed';
 const QUEUE_BROWSER_MODE_KEY = 'sc-gate-dl-queue-browser-mode';
+const QUEUE_REVIEW_TAGS_KEY = 'sc-gate-dl-queue-review-tags';
 
 const FORMATS = [
 	{ value: 'mp3-320', label: 'MP3' },
@@ -202,6 +211,9 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	const [browserMode, setBrowserMode] = useState(
 		() => readStorage(QUEUE_BROWSER_MODE_KEY) ?? 'headless',
 	);
+	const [reviewTags, setReviewTags] = useState(
+		() => readStorage(QUEUE_REVIEW_TAGS_KEY) !== 'false',
+	);
 	const queue = useQueue();
 	const [collapsed, setCollapsed] = useState(() => {
 		const stored = readStorage(NAV_COLLAPSED_KEY);
@@ -224,6 +236,11 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		setBrowserMode: (value: string) => {
 			setBrowserMode(value);
 			writeStorage(QUEUE_BROWSER_MODE_KEY, value);
+		},
+		reviewTags,
+		setReviewTags: (on: boolean) => {
+			setReviewTags(on);
+			writeStorage(QUEUE_REVIEW_TAGS_KEY, String(on));
 		},
 	};
 
@@ -248,7 +265,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						destination: 'library',
 						outputFormat: format,
 						browserMode: settings.browserMode,
-						reviewTags: false,
+						reviewTags,
 					});
 					added++;
 				} catch {
@@ -265,7 +282,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 				);
 			return added;
 		},
-		[format, settings.browserMode, queue.refresh],
+		[format, settings.browserMode, reviewTags, queue.refresh],
 	);
 
 	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
@@ -446,7 +463,17 @@ function StatusIsland({
 	const first = needs[0];
 	const lead = running[0];
 	if (first) {
-		label = `${needs.length} need${needs.length === 1 ? 's' : ''} a gate link. Open downloads`;
+		const tagsOnly = needs.every((item) => item.stage === 'waiting_metadata');
+		const gatesOnly = needs.every((item) => item.stage !== 'waiting_metadata');
+		const title =
+			needs.length === 1
+				? needsLabel(first.stage)
+				: tagsOnly
+					? `${needs.length} to check the tags`
+					: gatesOnly
+						? `${needs.length} need gate links`
+						: `${needs.length} need you`;
+		label = `${title}. Open downloads`;
 		shape = {
 			key: 'needs',
 			width: 320,
@@ -455,11 +482,7 @@ function StatusIsland({
 				<span className="isl-row">
 					<Artwork url={first.artworkUrl} />
 					<span className="isl-text">
-						<span className="isl-title">
-							{needs.length === 1
-								? 'Needs a gate link'
-								: `${needs.length} need gate links`}
-						</span>
+						<span className="isl-title">{title}</span>
 						<span className="isl-sub">
 							{first.title ?? first.soundcloudUrl}
 						</span>
@@ -791,6 +814,11 @@ function DownloadsPanel({
 	);
 }
 
+/** What a row that needs you is waiting for. */
+function needsLabel(stage: QueueItem['stage']): string {
+	return stage === 'waiting_metadata' ? 'Check the tags' : 'Needs a gate link';
+}
+
 const GROUP_LABEL: Record<ReturnType<typeof queueGroup>, string> = {
 	active: 'Working',
 	'needs-you': 'Needs a gate link',
@@ -817,11 +845,12 @@ function QueueRow({
 	const [leaving, setLeaving] = useState(false);
 	const needsGate =
 		item.stage === 'waiting_gate' || (group === 'failed' && !item.gateUrl);
-	const [open, setOpen] = useState(needsGate);
-	// A row that comes to need a gate link opens by itself.
+	const needsTags = item.stage === 'waiting_metadata';
+	const [open, setOpen] = useState(needsGate || needsTags);
+	// A row that comes to need a gate link or its tags opens by itself.
 	useEffect(() => {
-		if (needsGate) setOpen(true);
-	}, [needsGate]);
+		if (needsGate || needsTags) setOpen(true);
+	}, [needsGate, needsTags]);
 
 	const act = async (task: () => Promise<unknown>, failure: string) => {
 		setPending(true);
@@ -879,7 +908,13 @@ function QueueRow({
 					<span className="desk-row-sub">
 						{item.artist && <span>{item.artist}</span>}
 						<span className="desk-status" data-group={group}>
-							<ScrambleText text={GROUP_LABEL[group]} />
+							<ScrambleText
+								text={
+									group === 'needs-you'
+										? needsLabel(item.stage)
+										: GROUP_LABEL[group]
+								}
+							/>
 						</span>
 						{group === 'active' && (
 							<span className="desk-row-detail">
@@ -907,7 +942,9 @@ function QueueRow({
 			</button>
 			<Expand open={open} id={panelId}>
 				<div className="dl-more">
-					{detail && group !== 'done' && <p className="dl-detail">{detail}</p>}
+					{detail && group !== 'done' && !needsTags && (
+						<p className="dl-detail">{detail}</p>
+					)}
 					{group === 'done' && item.filename && (
 						<p className="dl-detail dl-file">{item.filename}</p>
 					)}
@@ -927,6 +964,7 @@ function QueueRow({
 							/>
 						</div>
 					)}
+					{needsTags && <TagForm jobId={item.id} onSaved={onChange} />}
 					<div className="dl-actions">
 						<a
 							className="btn-text btn-small"
@@ -988,6 +1026,126 @@ function QueueRow({
 				</div>
 			</Expand>
 		</Rise>
+	);
+}
+
+const TAG_FIELDS = [
+	['title', 'Title'],
+	['artist', 'Artist'],
+	['album', 'Album'],
+	['genre', 'Genre'],
+] as const;
+
+/**
+ * The tags a download is saved with. Promo text like [FREE DL] is cleaned up
+ * when the form opens, and one click puts it back.
+ */
+function TagForm({
+	jobId,
+	onSaved,
+}: {
+	jobId: string;
+	onSaved: () => Promise<void>;
+}) {
+	const [tags, setTags] = useState<Metadata | null>(null);
+	const [cleanup, setCleanup] = useState<{
+		before: Metadata;
+		after: Metadata;
+	} | null>(null);
+
+	useEffect(() => {
+		let live = true;
+		api<{ defaultMetadata: Metadata | null }>(`/api/job/${jobId}`)
+			.then((job) => {
+				if (!live) return;
+				const found = job.defaultMetadata ?? {};
+				const cleaned = cleanMetadataFields(found);
+				setTags(cleaned);
+				setCleanup(
+					metadataNeedsCleanup(found)
+						? { before: found, after: cleaned }
+						: null,
+				);
+			})
+			.catch((error) => {
+				if (live) {
+					toast.error('Could not load the tags', {
+						description: errorText(error),
+					});
+				}
+			});
+		return () => {
+			live = false;
+		};
+	}, [jobId]);
+
+	if (!tags) return null;
+	const cleaned = cleanup !== null && tags === cleanup.after;
+	const canClean = metadataNeedsCleanup(tags);
+
+	const save = async () => {
+		try {
+			await postJson(`/api/job/${jobId}/metadata`, tags);
+		} catch (error) {
+			toast.error('Could not save the tags', { description: errorText(error) });
+			throw error;
+		} finally {
+			await onSaved();
+		}
+	};
+
+	return (
+		<form className="dl-tags" onSubmit={(event) => event.preventDefault()}>
+			<div className="dl-tag-grid">
+				{TAG_FIELDS.map(([key, label]) => (
+					<label key={key} className="dl-tag">
+						<span className="dl-tag-label">{label}</span>
+						<input
+							type="text"
+							className="desk-input"
+							spellCheck={false}
+							value={tags[key] ?? ''}
+							onChange={(event) =>
+								setTags({ ...tags, [key]: event.target.value })
+							}
+						/>
+					</label>
+				))}
+			</div>
+			<div className="dl-actions">
+				{cleaned ? (
+					<button
+						type="button"
+						className="btn-text btn-small"
+						onClick={() => setTags(cleanup.before)}
+					>
+						<RotateCcw />
+						Undo cleanup
+					</button>
+				) : (
+					<button
+						type="button"
+						className="btn-secondary btn-small"
+						disabled={!canClean}
+						onClick={() => {
+							const after = cleanMetadataFields(tags);
+							setCleanup({ before: tags, after });
+							setTags(after);
+						}}
+					>
+						<BrushCleaning />
+						Clean up tags
+					</button>
+				)}
+				<SubmitButton
+					doneLabel="Saved"
+					disabled={!tags.title?.trim()}
+					onRun={save}
+				>
+					Save
+				</SubmitButton>
+			</div>
+		</form>
 	);
 }
 
@@ -1369,6 +1527,8 @@ function SettingsPanel({
 	setFormat,
 	browserMode,
 	setBrowserMode,
+	reviewTags,
+	setReviewTags,
 	onOpenSearch,
 }: {
 	browserModes: string[];
@@ -1376,6 +1536,8 @@ function SettingsPanel({
 	setFormat: (value: Format) => void;
 	browserMode: string;
 	setBrowserMode: (value: string) => void;
+	reviewTags: boolean;
+	setReviewTags: (on: boolean) => void;
 	onOpenSearch: () => void;
 }) {
 	const panel = useRef<HTMLElement>(null);
@@ -1579,6 +1741,23 @@ function SettingsPanel({
 					)
 				)}
 
+				<section className="desk-setting desk-switch-row">
+					<div className="desk-switch-text">
+						<label className="desk-subtitle" htmlFor="review-tags">
+							Check tags before saving
+						</label>
+						<p className="desk-hint">
+							Each download waits in Downloads so you can fix its title, artist,
+							album and genre. Promo text like [FREE DL] is cleaned up first.
+						</p>
+					</div>
+					<ToggleSwitch
+						id="review-tags"
+						checked={reviewTags}
+						onChange={setReviewTags}
+					/>
+				</section>
+
 				{keepHistory !== null && (
 					<section className="desk-setting desk-switch-row">
 						<div className="desk-switch-text">
@@ -1602,10 +1781,10 @@ function SettingsPanel({
 			<div className="desk-card desk-settings-card">
 				<section className="desk-setting desk-switch-row">
 					<div className="desk-switch-text">
-						<h2 className="desk-subtitle">Accounts</h2>
+						<h2 className="desk-subtitle">Sign in</h2>
 						<p className="desk-hint">
-							Sign-in and account cleanup live in the menu next to the name in
-							Search.
+							Sign-in to SoundCloud and Spotify lives in the menu next to the
+							name in Search.
 						</p>
 					</div>
 					<button
@@ -1615,6 +1794,19 @@ function SettingsPanel({
 					>
 						Open Search
 					</button>
+				</section>
+				<section className="desk-setting desk-switch-row">
+					<div className="desk-switch-text">
+						<h2 className="desk-subtitle">Clean up SoundCloud</h2>
+						<p className="desk-hint">{CLEANUP_SOUNDCLOUD_DESCRIPTION}</p>
+					</div>
+					<HoldButton
+						icon={<BrushCleaning className="hold-ic" aria-hidden="true" />}
+						doneLabel="Cleanup started"
+						onConfirm={() => void cleanUpSoundcloudAccount()}
+					>
+						Hold to clean up
+					</HoldButton>
 				</section>
 			</div>
 		</section>
