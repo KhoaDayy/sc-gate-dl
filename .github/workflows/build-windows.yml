@@ -72,10 +72,22 @@ jobs:
           version="${TAG#v}"
           npx electron-builder --win nsis --publish never -c.extraMetadata.version="${version:-0.0.0}"
 
+      - name: Check the update files
+        shell: bash
+        run: |
+          # The app reads app-update.yml to find its releases; a release needs
+          # latest.yml beside the installer for installed apps to update.
+          test -f electron/dist/latest.yml
+          test -f electron/dist/win-unpacked/resources/app-update.yml
+          cat electron/dist/latest.yml
+          cat electron/dist/win-unpacked/resources/app-update.yml
+
       - name: Smoke test the installed app
         shell: pwsh
         run: |
           $env:PATH = "$PWD\fakebin;$env:PATH"
+          # No update checks against the real releases from CI.
+          $env:SC_GATE_DL_NO_UPDATES = "1"
           $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\app-data"
           $app = Start-Process -FilePath "electron/dist/win-unpacked/sc-gate-dl.exe" -PassThru
           $ok = $false
@@ -95,5 +107,8 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sc-gate-dl-setup
-          path: electron/dist/sc-gate-dl-Setup-*.exe
+          path: |
+            electron/dist/sc-gate-dl-Setup-*.exe
+            electron/dist/sc-gate-dl-Setup-*.exe.blockmap
+            electron/dist/latest.yml
           if-no-files-found: error

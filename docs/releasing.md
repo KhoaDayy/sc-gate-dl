@@ -13,7 +13,9 @@ The workflow then:
 1. Checks the version: it must look like `0.2.1`, its tag must not exist yet, and it must be higher than the latest release. A lower or equal version is refused, because installed apps only offer an update when the release is newer than what they run.
 2. Runs the same lint, typecheck and tests as CI, on Linux and Windows.
 3. Builds the server and the Windows installer with that version, and starts both once.
-4. Creates the `v0.2.1` release on the commit it built, with notes generated from the pull requests merged since the last release, and attaches `sc-gate-dl-Setup-0.2.1.exe`.
+4. Creates the `v0.2.1` release on the commit it built, with notes generated from the pull requests merged since the last release, and attaches `sc-gate-dl-Setup-0.2.1.exe` with `latest.yml` and the installer's `.blockmap`.
+
+Installed apps read `latest.yml` from the newest release, download the installer in the background, and install it when they restart. The notes are what Settings → Updates shows as *What's new*, so write them for people using the app.
 
 If any step fails, no release or tag is created: fix it and run the workflow again with the same version.
 

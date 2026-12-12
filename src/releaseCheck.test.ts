@@ -19,18 +19,59 @@ test('release tags compare by number, not as text', () => {
 	expect(isNewerVersion('nightly', 'v0.1.1')).toBe(false);
 });
 
+const page = (tag: string) =>
+	`https://github.com/KhoaDayy/sc-gate-dl/releases/tag/${tag}`;
+const release = (tag: string, extra: Record<string, unknown> = {}) => ({
+	tag_name: tag,
+	html_url: page(tag),
+	body: `Notes for ${tag}\n`,
+	published_at: '2026-12-12T16:00:00Z',
+	...extra,
+});
+
 test('a newer release on GitHub makes the app outdated', async () => {
-	const fetcher = github({
-		tag_name: 'v0.1.2',
-		html_url: 'https://github.com/KhoaDayy/sc-gate-dl/releases/tag/v0.1.2',
-	});
+	const fetcher = github([release('v0.1.2'), release('v0.1.1')]);
 	expect(await checkLatestRelease('v0.1.1', fetcher)).toEqual({
 		version: 'v0.1.1',
 		latest: 'v0.1.2',
-		url: 'https://github.com/KhoaDayy/sc-gate-dl/releases/tag/v0.1.2',
+		url: page('v0.1.2'),
 		outdated: true,
+		notes: [
+			{
+				tag: 'v0.1.2',
+				date: '2026-12-12T16:00:00Z',
+				body: 'Notes for v0.1.2',
+				url: page('v0.1.2'),
+			},
+		],
 	});
 	expect((await checkLatestRelease('v0.1.2', fetcher)).outdated).toBe(false);
+});
+
+test('the notes list every newer release, newest first, without drafts', async () => {
+	const fetcher = github([
+		release('v0.2.0'),
+		release('v0.3.0', { draft: true }),
+		release('v0.2.1-beta', { prerelease: true }),
+		release('v0.1.10'),
+		release('v0.2.1'),
+		release('v0.1.9'),
+		{ name: 'no tag' },
+	]);
+	const result = await checkLatestRelease('v0.1.9', fetcher);
+	expect(result.latest).toBe('v0.2.1');
+	expect(result.notes.map((n) => n.tag)).toEqual([
+		'v0.2.1',
+		'v0.2.0',
+		'v0.1.10',
+	]);
+});
+
+test('an app on the newest release gets its own notes', async () => {
+	const fetcher = github([release('v0.2.1'), release('v0.2.0')]);
+	const result = await checkLatestRelease('v0.2.1', fetcher);
+	expect(result.outdated).toBe(false);
+	expect(result.notes.map((n) => n.tag)).toEqual(['v0.2.1']);
 });
 
 test('no version, a GitHub error or no network is never outdated', async () => {
@@ -49,6 +90,7 @@ test('no version, a GitHub error or no network is never outdated', async () => {
 		latest: null,
 		url: null,
 		outdated: false,
+		notes: [],
 	});
 	expect(
 		(await checkLatestRelease('v0.1.1', github({ message: 'rate' }, 403)))
@@ -60,7 +102,7 @@ test('the checker asks GitHub again only when told to', async () => {
 	let calls = 0;
 	const fetcher = (async () => {
 		calls++;
-		return Response.json({ tag_name: 'v0.1.1' });
+		return Response.json([{ tag_name: 'v0.1.1' }]);
 	}) as unknown as typeof fetch;
 	const check = createReleaseChecker('v0.1.1', fetcher);
 	await check();

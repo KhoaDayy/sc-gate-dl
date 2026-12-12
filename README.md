@@ -53,7 +53,7 @@ Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillH
 
 Download `sc-gate-dl-Setup-<version>.exe` from the [latest release](https://github.com/KhoaDayy/sc-gate-dl/releases/latest) and run it. The app has its own window and brings its own browser engine, so it needs neither Edge nor Chrome. You also need [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`.
 
-Everything is set up inside the app: **Settings → Accounts** signs in to SoundCloud and Spotify, and **Settings → Gate details** holds your comment, name, email and proxies. Until that is done, Downloads says what is missing. The app keeps `.env`, its logins and its log (`sc-gate-dl.log`) in `%APPDATA%\sc-gate-dl`. When a newer release is out, the app says so and **Settings → Updates** links to it: run the new installer and your settings and logins stay.
+Everything is set up inside the app: **Settings → Accounts** signs in to SoundCloud and Spotify, and **Settings → Gate details** holds your comment, name, email and proxies. Until that is done, Downloads says what is missing. The app keeps `.env`, its logins and its log (`sc-gate-dl.log`) in `%APPDATA%\sc-gate-dl`. The app updates itself: it downloads a new release in the background, shows what changed in **Settings → Updates**, and installs it when you restart it. Your settings and logins stay. (0.2.0 and earlier cannot do this yet: install the next release by hand once.)
 
 Coming from the zip of v0.1.x? Copy everything in its folder except `sc-gate-dl.exe` and `webui` (that is `.env`, `browser-data` and the `.json` files) into `%APPDATA%\sc-gate-dl` to keep your settings, logins and history.
 

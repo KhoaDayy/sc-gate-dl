@@ -3,7 +3,8 @@ name: Release
 # Run this workflow from the Actions tab with a version (for example 0.2.1) to
 # check, build and publish a release: it runs CI, builds the Windows installer,
 # starts it once, then creates the vX.Y.Z release with notes generated from the
-# pull requests merged since the last release and attaches the installer.
+# pull requests merged since the last release and attaches the installer with
+# latest.yml, which installed apps read to update themselves.
 # Leave the version empty to only build and test the installer.
 #
 # A release published by hand on GitHub still gets its installer attached.
@@ -125,11 +126,11 @@ jobs:
           if [ "$MODE" = "create" ]; then
             flags=()
             if [ "$DRAFT" = "true" ]; then flags+=(--draft); fi
-            gh release create "$TAG" dist/sc-gate-dl-Setup-*.exe \
+            gh release create "$TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "$TAG" --generate-notes "${flags[@]}"
           else
-            gh release upload "$TAG" dist/sc-gate-dl-Setup-*.exe \
+            gh release upload "$TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" --clobber
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets --jq '.url, (.assets[].name)'

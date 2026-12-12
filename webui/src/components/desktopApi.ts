@@ -320,38 +320,194 @@ export function configChanges(
 	return changes;
 }
 
+/** A release's notes, as written on GitHub (Markdown). */
+export type ReleaseNote = {
+	tag: string;
+	date: string | null;
+	body: string;
+	url: string | null;
+};
+
 /** `GET /api/app-release`: the packaged app's release and GitHub's newest. */
 export type AppRelease = {
 	version: string | null;
 	latest: string | null;
 	url: string | null;
 	outdated: boolean;
+	/** Newer releases' notes, or this release's own; older servers send none. */
+	notes?: ReleaseNote[];
 };
 
-/** What Settings says about updates. */
-export function releaseStatus(release: AppRelease | null): {
+/** The installed app's own updater (electron/updater.cjs). */
+export type UpdateState = {
+	status:
+		| 'unsupported'
+		| 'idle'
+		| 'checking'
+		| 'current'
+		| 'downloading'
+		| 'ready'
+		| 'error';
+	version: string | null;
+	percent: number;
+	error: string | null;
+};
+
+export type AppUpdates = {
+	state(): Promise<UpdateState | null>;
+	check(): Promise<UpdateState | null>;
+	install(): Promise<boolean>;
+	onChange(listener: (state: UpdateState) => void): () => void;
+};
+
+/** The updater the installed app hands the page; null in a browser. */
+export function appUpdates(host: unknown = globalThis): AppUpdates | null {
+	const bridge = (host as { scGateDlApp?: { updates?: AppUpdates } })
+		.scGateDlApp;
+	return bridge?.updates ?? null;
+}
+
+export type UpdateAction = 'restart' | 'download' | 'check' | 'none';
+
+/** What Settings says about updates, and the one thing it offers to do. */
+export function releaseStatus(
+	release: AppRelease | null,
+	update: UpdateState | null = null,
+): {
 	label: string;
 	hint: string;
+	action: UpdateAction;
 } {
-	if (!release)
-		return { label: 'Checking', hint: 'Looking for a newer release.' };
+	const own = update && update.status !== 'unsupported' ? update : null;
+	if (own?.status === 'ready') {
+		return {
+			label: `${own.version ?? 'Update'} is ready`,
+			hint: 'Restart to install it. Your settings and logins stay. It also installs the next time you close the app.',
+			action: 'restart',
+		};
+	}
+	if (own?.status === 'downloading') {
+		return {
+			label: `Downloading ${own.version ?? 'update'}`,
+			hint: `${own.percent}% downloaded. You can keep using the app.`,
+			action: 'none',
+		};
+	}
+	if (!release || own?.status === 'checking') {
+		return {
+			label: 'Checking',
+			hint: 'Looking for a newer release.',
+			action: 'none',
+		};
+	}
 	if (!release.version) {
 		return {
 			label: 'From source',
 			hint: 'This copy runs from a Git checkout. Update it with git pull, then start it again.',
+			action: 'none',
 		};
 	}
 	if (release.outdated && release.latest) {
 		return {
 			label: `${release.latest} is out`,
-			hint: `You have ${release.version}. Download the new installer and run it: your settings and logins stay.`,
+			hint: own
+				? `You have ${release.version}. It could not download here: get the installer and run it. Your settings and logins stay.`
+				: `You have ${release.version}. Download the new installer and run it: your settings and logins stay.`,
+			action: 'download',
+		};
+	}
+	if (own?.status === 'error') {
+		return {
+			label: release.version,
+			hint: `Could not look for updates: ${own.error ?? 'unknown error'}`,
+			action: 'check',
 		};
 	}
 	if (!release.latest) {
 		return {
 			label: release.version,
 			hint: 'Could not reach GitHub to look for a newer release.',
+			action: 'check',
 		};
 	}
-	return { label: release.version, hint: 'This is the newest release.' };
+	return {
+		label: release.version,
+		hint: 'This is the newest release.',
+		action: 'check',
+	};
+}
+
+export type NoteInline =
+	| { kind: 'text'; text: string }
+	| { kind: 'bold'; text: string }
+	| { kind: 'code'; text: string }
+	| { kind: 'link'; text: string; href: string };
+
+export type NoteBlock =
+	| { kind: 'heading'; inline: NoteInline[] }
+	| { kind: 'item'; inline: NoteInline[] }
+	| { kind: 'para'; inline: NoteInline[] };
+
+/** A GitHub link's short name: #15 for a pull request, v0.2.0...v0.2.1 for a compare. */
+function shortLink(href: string): string {
+	const pull = /github\.com\/[^/]+\/[^/]+\/(?:pull|issues)\/(\d+)/.exec(href);
+	if (pull) return `#${pull[1]}`;
+	const compare = /github\.com\/[^/]+\/[^/]+\/compare\/([^?#\s]+)/.exec(href);
+	if (compare?.[1]) return compare[1];
+	return href.replace(/^https?:\/\//, '');
+}
+
+const INLINE =
+	/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)<>]+)/g;
+
+/** Bold, code, links and bare URLs; everything else stays text. */
+export function parseInline(text: string): NoteInline[] {
+	const out: NoteInline[] = [];
+	let last = 0;
+	for (const match of text.matchAll(INLINE)) {
+		const at = match.index ?? 0;
+		if (at > last) out.push({ kind: 'text', text: text.slice(last, at) });
+		if (match[1] !== undefined) out.push({ kind: 'bold', text: match[1] });
+		else if (match[2] !== undefined) out.push({ kind: 'code', text: match[2] });
+		else if (match[3] !== undefined && match[4] !== undefined) {
+			out.push({ kind: 'link', text: match[3], href: match[4] });
+		} else if (match[5] !== undefined) {
+			const href = match[5].replace(/[.,;:]+$/, '');
+			out.push({ kind: 'link', text: shortLink(href), href });
+			last = at + href.length;
+			continue;
+		}
+		last = at + match[0].length;
+	}
+	if (last < text.length) out.push({ kind: 'text', text: text.slice(last) });
+	return out;
+}
+
+/** Release notes as headings, list items and paragraphs, never as HTML. */
+export function parseNotes(body: string): NoteBlock[] {
+	const blocks: NoteBlock[] = [];
+	let para: string[] = [];
+	const flush = () => {
+		if (para.length) {
+			blocks.push({ kind: 'para', inline: parseInline(para.join(' ')) });
+		}
+		para = [];
+	};
+	for (const raw of body.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+		const line = raw.trim();
+		const heading = /^#{1,6}\s+(.*)$/.exec(line);
+		const item = /^[-*+]\s+(.*)$/.exec(line);
+		if (!line) flush();
+		else if (heading?.[1] !== undefined) {
+			flush();
+			// GitHub's own heading says what the section around it already does.
+			if (/^what['’]s changed$/i.test(heading[1].trim())) continue;
+			blocks.push({ kind: 'heading', inline: parseInline(heading[1]) });
+		} else if (item?.[1] !== undefined) {
+			flush();
+			blocks.push({ kind: 'item', inline: parseInline(item[1]) });
+		} else para.push(line);
+	}
+	flush();
+	return blocks;
 }
