@@ -12,7 +12,7 @@
 
 [Features](#features) • [Getting started](#getting-started) • [Desktop app](#desktop-app) • [Other ways to use it](#other-ways-to-use-it) • [Documentation](#documentation)
 
-![The desktop app: one link bar in the middle of the page](docs/images/desktop-launch.jpg)
+![The desktop app: a link pasted in the bar, the download running through its steps, then the island asking to clean up](docs/images/desktop-download.gif)
 
 </div>
 
@@ -88,13 +88,11 @@ On Windows, `bun run app:shortcut` adds an **sc-gate-dl** shortcut to your deskt
 
 The app opens in its own window. Downloads are saved to `Music/sc-gate-dl` in your home folder until you pick another folder in Settings.
 
-![Adding a link: the bar in the middle rides up and the download rises in under it](docs/images/desktop-add-motion.jpg)
-
 | | |
 | --- | --- |
-| ![A download waiting for its tags](docs/images/desktop-tags.jpg) | ![Accounts in Settings](docs/images/desktop-accounts.jpg) |
-| **Checking tags.** The promo text is already gone. *Undo cleanup* puts it back, *Save* writes the tags and moves the file into your library. Turn **Check tags before saving** off in Settings to skip this step. | **Accounts.** Each account shows whether it is signed in. *Sign in* opens a browser window on your computer, and the app uses the new login as soon as you finish. |
-| ![A playlist's tracks as cards](docs/images/desktop-playlist-cards.jpg) | ![History](docs/images/desktop-history.jpg) |
+| ![A download waiting for its tags: the genre changed, then saved](docs/images/desktop-tags.gif) | ![Settings, from the library folder down to Gate details](docs/images/desktop-settings.gif) |
+| **Checking tags.** The promo text is already gone. *Undo cleanup* puts it back, *Save* writes the tags and moves the file into your library. Turn **Check tags before saving** off in Settings to skip this step. | **Settings.** Library folder, format and bitrate, then the accounts: each shows whether it is signed in, and *Sign in* opens a browser window on your computer. Gate details, proxies and updates are further down. |
+| ![A playlist: its tracks in a list, then as cards to add or skip](docs/images/desktop-playlist.gif) | ![History: searching, then the Failed filter](docs/images/desktop-history.gif) |
 | **Playlists.** A playlist link on its own opens its tracks. Tick them in a list, or swipe right to add and left to skip. | **History.** Every saved or failed download. Show a file in its folder, copy its SoundCloud link, or try it again. |
 
 The sidebar starts folded to icons. Its search icon takes you to the link bar, and **Ctrl+K** opens SoundCloud search. [Desktop app](docs/desktop.md) covers every section and setting.

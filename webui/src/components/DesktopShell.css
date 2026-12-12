@@ -139,6 +139,16 @@
 	flex: 1;
 }
 
+/* The status filter has its count under it: the search lines up with the
+   filter's bar (40px) at the top, not with the bar and the count together. */
+.desk-filters {
+	align-items: flex-start;
+}
+
+.desk-filters .desk-input {
+	height: 40px;
+}
+
 .desk-inline-form .btn-small {
 	min-height: 44px;
 }
@@ -336,6 +346,19 @@ ol.desk-card.desk-list {
 .desk-index {
 	width: 24px;
 	text-align: right;
+}
+
+/* History rows line up in columns: the time and the second action keep
+   one width, so "Yesterday 10:32 AM" or "Try again" do not shift the
+   buttons next to them. */
+.desk-history-list .desk-duration {
+	width: 19ch;
+	text-align: right;
+}
+
+.desk-history-list .desk-row-actions > .btn-text {
+	justify-content: center;
+	width: 128px;
 }
 
 .desk-meter {
