@@ -10,6 +10,7 @@ import type { BandcampGateOptions } from './bandcampGate';
 import { isXvfbSupported } from './browserLaunch';
 import { openFolderCommand } from './cliReport';
 import { attachmentContentDisposition } from './contentDisposition';
+import { takeCrashReport, writeCrashReport } from './crashReport';
 import {
 	desktopModeFromEnv,
 	isDesktopRequestAllowed,
@@ -393,6 +394,28 @@ const closingJobs = new Map<string, Promise<void>>();
 /** Share cleanup between a timed-out endpoint and eventual task completion. */
 const cancelledDownloadCleanups = new Map<string, Promise<void>>();
 
+/**
+ * Who the account followed before each desktop download's gate ran, so
+ * cleaning up one track can unfollow only the artists that gate added.
+ */
+const followedBeforeJob = new Map<string, Set<number> | null>();
+
+async function rememberFollowings(jobId: string): Promise<void> {
+	if (!DESKTOP || followedBeforeJob.has(jobId)) return;
+	const ids = await Promise.race([
+		soundcloudClient.followingIds().catch((error) => {
+			console.warn('Could not read SoundCloud followings:', errorText(error));
+			return null;
+		}),
+		Bun.sleep(20_000).then(() => null),
+	]);
+	followedBeforeJob.set(jobId, ids);
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
 /** Size in bytes of a file in `./downloads`, or null when it is gone. */
 async function downloadedFileSize(
 	filename: string | null,
@@ -563,6 +586,7 @@ async function runDownloadProcess(jobId: string): Promise<void> {
 			'Resolving download source...',
 			0,
 		);
+		await rememberFollowings(jobId);
 		const resolved = await resolveGateUrlOrFollow(job.gateUrl);
 		throwIfCancelled();
 		if (!resolved) {
@@ -885,7 +909,15 @@ async function runDownloadProcess(jobId: string): Promise<void> {
 
 // Finished jobs hold artwork buffers; forget them after a day of inactivity.
 const JOB_RETENTION_MS = 24 * 60 * 60 * 1000;
-setInterval(() => jobStore.cleanup(JOB_RETENTION_MS), 60 * 60 * 1000).unref();
+setInterval(
+	() => {
+		jobStore.cleanup(JOB_RETENTION_MS);
+		for (const jobId of followedBeforeJob.keys()) {
+			if (!jobStore.get(jobId)) followedBeforeJob.delete(jobId);
+		}
+	},
+	60 * 60 * 1000,
+).unref();
 
 const requestAls = new AsyncLocalStorage<Request>();
 
@@ -1081,6 +1113,7 @@ function queueItem(job: Job) {
 		artworkUrl: job.track?.artworkUrl ?? null,
 		gateUrl: job.gateUrl,
 		stage: job.progress.stage,
+		browserMode: job.browserMode,
 		message: job.progress.message,
 		percent: job.progress.percent,
 		error: job.error ?? null,
@@ -1411,7 +1444,9 @@ const server = Bun.serve({
 		},
 
 		'/api/soundcloud/cleanup': {
-			POST: async () => {
+			POST: async (req) => {
+				// A big account takes minutes; keep the request open past idleTimeout.
+				server.timeout(req, 0);
 				try {
 					const result = await soundcloudClient.cleanup(false);
 					if (!result) {
@@ -1430,6 +1465,10 @@ const server = Bun.serve({
 					);
 				}
 			},
+		},
+
+		'/api/last-crash': {
+			GET: desktopRoute(() => jsonResponse({ crash: takeCrashReport() })),
 		},
 
 		'/api/logins': {
@@ -1895,6 +1934,26 @@ const server = Bun.serve({
 					);
 				}
 			},
+		},
+
+		'/api/job/:id/soundcloud-cleanup': {
+			POST: desktopRoute(async (req) => {
+				const job = jobStore.get(req.params.id);
+				if (!job) {
+					return jsonResponse({ error: 'Job not found' }, { status: 404 });
+				}
+				server.timeout(req, 0);
+				try {
+					const result = await soundcloudClient.cleanupTrack(
+						job.soundcloudUrl,
+						followedBeforeJob.get(job.id) ?? null,
+					);
+					followedBeforeJob.delete(job.id);
+					return jsonResponse({ success: true, ...result });
+				} catch (error) {
+					return jsonResponse({ error: errorText(error) }, { status: 500 });
+				}
+			}),
 		},
 
 		'/api/job/:id/cancel': {
@@ -2392,6 +2451,19 @@ async function shutdown(signal: string): Promise<void> {
 	await closeAllDownloaders();
 	process.exit(0);
 }
+
+// A stray browser promise (a page closed mid-step) must not take every other
+// download down with it: say so and keep serving.
+process.on('unhandledRejection', (reason) => {
+	console.error('Unhandled error, still running:', reason);
+});
+// Anything thrown outside a request leaves the process in an unknown state:
+// note why, so the app can tell the user after the launcher restarts it.
+process.on('uncaughtException', (error) => {
+	console.error('The server crashed:', error);
+	writeCrashReport(error);
+	process.exit(1);
+});
 
 process.on('SIGINT', () => {
 	void shutdown('SIGINT');

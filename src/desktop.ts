@@ -3,6 +3,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { apiPortFromEnv } from './apiPort';
+import { writeCrashReportOnce } from './crashReport';
 import { libraryDirFromEnv } from './libraryDestination';
 import { readHeadCommit } from './updateCheck';
 import { createWebuiHandler } from './webuiServer';
@@ -181,6 +182,25 @@ async function runningCommit(apiUrl: string): Promise<string | null> {
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * Restart a crashed server, unless it never started (a setup problem) or it
+ * keeps crashing: at most 5 restarts in 2 minutes.
+ */
+export function shouldRestart({
+	everReady,
+	ranMs,
+	restarts,
+	now = Date.now(),
+}: {
+	everReady: boolean;
+	ranMs: number;
+	restarts: readonly number[];
+	now?: number;
+}): boolean {
+	if (!everReady && ranMs <= 15_000) return false;
+	return restarts.filter((at) => now - at < 120_000).length < 5;
 }
 
 /** True when the running app started from another commit than this checkout. */
@@ -390,6 +410,8 @@ async function main(): Promise<void> {
 
 	let quitting = false;
 	let server: ReturnType<typeof Bun.spawn> | null = null;
+	let everReady = false;
+	const restarts: number[] = [];
 	const startServer = () => {
 		server = Bun.spawn([process.execPath, join(ROOT, 'src', 'server.ts')], {
 			cwd: ROOT,
@@ -407,11 +429,20 @@ async function main(): Promise<void> {
 				return;
 			}
 			// Restart after a crash, but not when it cannot start at all (config).
-			if (Date.now() - started > 15_000) {
+			if (shouldRestart({ everReady, ranMs: Date.now() - started, restarts })) {
+				restarts.push(Date.now());
+				writeCrashReportOnce(
+					`The server stopped unexpectedly (exit code ${code}).`,
+					join(ROOT, '.last-crash.json'),
+				);
 				console.error(
 					`The server stopped (exit code ${code}); restarting it...`,
 				);
 				startServer();
+			} else if (everReady) {
+				console.error(
+					`The server keeps stopping (exit code ${code}). Check the messages above, then run "bun run app" again.`,
+				);
 			}
 		});
 	};
@@ -419,6 +450,7 @@ async function main(): Promise<void> {
 
 	console.log('Starting sc-gate-dl...');
 	const ready = await waitForApi(apiUrl, () => server?.exitCode === null);
+	everReady = ready;
 	if (!ready) {
 		console.error(
 			'The server did not start. Check the messages above; if setup is missing, run "bun start" once to set up, then "bun run app" again.',

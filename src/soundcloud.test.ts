@@ -56,6 +56,8 @@ describe('SoundcloudClient.cleanup', () => {
 				unliked: 2,
 				deletedComments: 2,
 				deletedReposts: 2,
+				failed: 0,
+				firstError: null,
 			});
 		} finally {
 			console.log = originalLog;
@@ -115,6 +117,166 @@ describe('SoundcloudClient.cleanup errors', () => {
 		expect(lines).toContain('✗ Failed to delete repost 42: Status code 500');
 	});
 });
+
+describe('SoundcloudClient cleanup when SoundCloud blocks Bun', () => {
+	test('retries a refused delete the way a browser sends it, and reports what still failed', async () => {
+		const pages: Record<string, Page> = {
+			'users/1/followings': { collection: [{ id: 10, username: 'a' }] },
+			'users/1/likes': { collection: [{ track: { id: 20, title: 'a' } }] },
+			'users/1/comments': { collection: [] },
+			'me/track_reposts/ids': { collection: [] },
+		};
+		const api = {
+			getV2: async (endpoint: string) =>
+				endpoint === 'me' ? { id: 1 } : pages[endpoint],
+			getURL: async () => undefined,
+			deleteV2: async () => {
+				throw new Error('Status code 403');
+			},
+		};
+		const client = new SoundcloudClient({
+			credentials: { clientId: 'id', oauthToken: 'token' },
+		});
+		const retried: string[] = [];
+		Object.assign(client as unknown as Record<string, unknown>, {
+			soundcloud: { api },
+			chromeTlsMutate: async (_method: string, endpoint: string) => {
+				retried.push(endpoint);
+				return endpoint.startsWith('me/followings')
+					? { status: 204, body: '' }
+					: { status: 403, body: '{"url":"https://geo.captcha-delivery.com"}' };
+			},
+		});
+
+		const quiet = silence();
+		try {
+			const result = await client.cleanup(false);
+			expect(result?.unfollowed).toBe(1);
+			expect(result?.unliked).toBe(0);
+			expect(result?.failed).toBe(1);
+			expect(result?.firstError).toContain('DataDome');
+		} finally {
+			quiet();
+		}
+		expect(retried).toEqual(['me/followings/10', 'users/1/track_likes/20']);
+	});
+});
+
+describe('SoundcloudClient.cleanupTrack', () => {
+	test('undoes only what the gate did for that one track', async () => {
+		const pages: Record<string, Page> = {
+			'users/1/followings': {
+				collection: [
+					{ id: 10, username: 'kept' },
+					{ id: 11, username: 'uploader' },
+					{ id: 12, username: 'gate extra' },
+				],
+			},
+			'users/1/comments': {
+				collection: [
+					{ id: 30, track_id: 99 },
+					{ id: 31, track_id: 5 },
+				],
+			},
+		};
+		const deleted: string[] = [];
+		const api = {
+			getV2: async (endpoint: string) =>
+				endpoint === 'me' ? { id: 1 } : pages[endpoint],
+			getURL: async () => undefined,
+			deleteV2: async (endpoint: string) => {
+				deleted.push(endpoint);
+				if (endpoint.startsWith('me/track_reposts')) {
+					throw new Error('Status code 404');
+				}
+				return '';
+			},
+		};
+		const client = new SoundcloudClient({
+			credentials: { clientId: 'id', oauthToken: 'token' },
+		});
+		Object.assign(client as unknown as Record<string, unknown>, {
+			soundcloud: { api },
+			getTrack: async () => ({ id: 99, title: 't', user: { id: 11 } }),
+		});
+
+		const quiet = silence();
+		try {
+			expect(
+				await client.cleanupTrack(
+					'https://soundcloud.com/a/t',
+					new Set([10, 11]),
+				),
+			).toEqual({
+				unfollowed: 2,
+				unliked: 1,
+				deletedComments: 1,
+				deletedReposts: 0,
+				failed: 0,
+				firstError: null,
+			});
+		} finally {
+			quiet();
+		}
+		expect(deleted).toEqual([
+			'me/followings/11',
+			'me/followings/12',
+			'users/1/track_likes/99',
+			'comments/30',
+			'me/track_reposts/99',
+		]);
+	});
+
+	test('without a record of earlier follows, unfollows only the uploader', async () => {
+		const deleted: string[] = [];
+		const api = {
+			getV2: async (endpoint: string) => {
+				if (endpoint === 'me') return { id: 1 };
+				if (endpoint === 'users/1/followings') {
+					return {
+						collection: [
+							{ id: 10, username: 'kept' },
+							{ id: 11, username: 'uploader' },
+						],
+					};
+				}
+				return { collection: [] };
+			},
+			getURL: async () => undefined,
+			deleteV2: async (endpoint: string) => {
+				deleted.push(endpoint);
+				return '';
+			},
+		};
+		const client = new SoundcloudClient({
+			credentials: { clientId: 'id', oauthToken: 'token' },
+		});
+		Object.assign(client as unknown as Record<string, unknown>, {
+			soundcloud: { api },
+			getTrack: async () => ({ id: 99, title: 't', user: { id: 11 } }),
+		});
+		const quiet = silence();
+		try {
+			await client.cleanupTrack('https://soundcloud.com/a/t', null);
+		} finally {
+			quiet();
+		}
+		expect(deleted.filter((e) => e.startsWith('me/followings'))).toEqual([
+			'me/followings/11',
+		]);
+	});
+});
+
+function silence(): () => void {
+	const log = console.log;
+	const error = console.error;
+	console.log = () => {};
+	console.error = () => {};
+	return () => {
+		console.log = log;
+		console.error = error;
+	};
+}
 
 describe('SoundcloudClient.searchTracks', () => {
 	test('sends only the client ID, so an expired login cannot break search', async () => {

@@ -26,7 +26,7 @@ This puts an **sc-gate-dl** shortcut on your desktop. Double-click it to open th
 | --- | --- |
 | Downloads | One link bar in the middle of the page. Paste track or playlist links and press Enter: the bar rides up to the top and each track rises in under it as a card, downloading by itself into the library folder. A playlist link on its own opens its tracks, so you tick the ones you want. Cards that need you (a missing gate link, tags to check, a failed download) come first; click a card to open its details and actions. With **Check tags before saving** on, each track waits with its title, artist, album and genre open for you; promo text like `[FREE DL]` is already cleaned up, and one click puts it back. |
 | History | Every finished download, saved or failed, with search. Show a file in its folder, or try a failed one again. |
-| Settings | The library folder, the format and bitrate for downloads, whether the browser window shows, whether downloads wait for a tag check, and whether history is kept. **Accounts** shows whether SoundCloud and Spotify are signed in; *Sign in* opens a browser window on this computer, and the app uses the new login as soon as you finish, with no restart. **Clean up SoundCloud** (hold the button) unfollows, unlikes and deletes the comments and reposts the gates left on the account. |
+| Settings | The library folder, the format and bitrate for downloads, **Browser while downloading**: *Hidden (headless)* or *Visible* (some gates only work visible; a download that failed hidden has *Try with the window shown*), whether downloads wait for a tag check, and whether history is kept. **Accounts** shows whether SoundCloud and Spotify are signed in; *Sign in* opens a browser window on this computer, and the app uses the new login as soon as you finish, with no restart. **Offer to clean up each track** makes the island ask, after each download, whether to undo what that track's gate did. **Clean up SoundCloud** (hold the button) unfollows, unlikes and deletes the comments and reposts the gates left on the whole account; what SoundCloud refuses is listed in a message, not skipped silently. |
 | Search | The Web UI: search SoundCloud or paste one track, unlock it, check the tags, save it. Open it with the search box at the top of the sidebar or Ctrl+K. |
 
 Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home folder. A folder you pick in Settings is saved in `.env` as `SC_GATE_DL_LIBRARY_DIR`, so the CLI uses it too.
@@ -35,7 +35,7 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 
 ![Adding a link: the bar in the middle, the bar riding up, the download under it](images/desktop-add-motion.jpg)
 
-**Adding a link.** The headline folds away, the bar rides up and the download rises in under it. The black island at the top follows your downloads from any section: *Ready*, a progress ring while something downloads, a track that needs a gate link (click it to go there), and how many were saved.
+**Adding a link.** The headline folds away, the bar rides up and the download rises in under it. The black island at the top follows your downloads from any section: the step a download is on (*Reading the track*, *Getting the link*, *Downloading* with its percent, *Converting*), a track that needs a gate link (click it to go there), and how many were saved.
 
 | | |
 | --- | --- |
@@ -47,8 +47,14 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 | **History.** Filter by status, copy a track's SoundCloud link, or hold *Hold to clear* for a moment to forget every entry. Letting go early cancels. | **Settings.** Drag the format pill, slide the bitrate, flip the switches. These are kept as soon as you change them; a new folder needs Save. |
 | ![A download waiting for its tags, cleaned up](images/desktop-tags.jpg) | ![Settings: the tag check switch and Clean up SoundCloud](images/desktop-settings-cleanup.jpg) |
 | **Checking tags.** The promo text is already gone; *Undo cleanup* puts it back, *Save* writes the tags and moves the file into the library. | **Tags and account cleanup in Settings.** Turn the tag check off to save straight away. Hold *Hold to clean up* to clean the gates' SoundCloud account. |
-| ![Accounts: signed out, waiting for the browser window, signed in](images/desktop-accounts.jpg) | |
-| **Accounts.** Signed out, then waiting while you sign in in the browser window, then signed in. | |
+| ![Accounts: signed out, waiting for the browser window, signed in](images/desktop-accounts.jpg) | ![The island after a download: Clean up this track?](images/desktop-island-cleanup.jpg) |
+| **Accounts.** Signed out, then waiting while you sign in in the browser window, then signed in. | **Cleaning up one track.** When a download finishes, the island asks. *Clean up* unfollows the artist (and anyone else that gate followed), unlikes the track and deletes its repost and your comment on it; *Keep* leaves them. |
+| ![The island naming each step: reading the track, getting the link, downloading, converting](images/desktop-island-steps.jpg) | |
+| **Each step.** While a download runs, the island says which step it is on and morphs to the next one. | |
+| ![Browser while downloading: Hidden (headless) or Visible](images/desktop-browser-setting.jpg) | ![A download that failed hidden, with Try with the window shown](images/desktop-retry-visible.jpg) |
+| **Headless or visible.** Pick how the gates' browser runs. | **When a gate refuses a hidden browser.** Try it again with the window shown, once, without changing the setting. |
+| ![The island: Track cleaned up](images/desktop-island-cleaned.jpg) | ![A message after the server restarted](images/desktop-crash-notice.jpg) |
+| **Done.** The island says what was undone, then goes back to the downloads. | **After a crash.** The app restarts the server by itself and says why it stopped; while it is gone, a message says it is reconnecting. |
 | ![Search with a track downloading](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |
 | **Search.** One track at a time, with its four steps. *Downloads* at the top goes back. | **Folded sidebar.** The sidebar starts folded to icons. The arrow at the top opens or folds it; the app remembers your choice. Folded, the search icon jumps to the link bar in the middle of Downloads; Ctrl+K still opens Search. |
 

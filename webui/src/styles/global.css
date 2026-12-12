@@ -140,9 +140,9 @@ a:where(:hover) {
 }
 
 /* Toasts: a dark pill at the bottom, the one dark thing on the page. */
-html [data-sonner-toaster] {
+html [data-sonner-toaster][data-sonner-theme] {
 	font-family: var(--font);
-	--border-radius: var(--radius-pill);
+	--border-radius: 24px;
 	--normal-bg: var(--primary);
 	--normal-bg-hover: var(--primary-hover);
 	--normal-border: transparent;

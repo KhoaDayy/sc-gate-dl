@@ -20,6 +20,8 @@ export interface QueueItem {
 	artworkUrl: string | null;
 	gateUrl: string | null;
 	stage: QueueStage;
+	/** headless, xvfb or headed: how this download's browser runs. */
+	browserMode: string | null;
 	message: string;
 	percent: number;
 	error: string | null;
@@ -201,4 +203,68 @@ export function loginView(state: SoundcloudLogin | SpotifyLogin): {
 	if (state === 'missing')
 		return { label: 'Not signed in', group: 'needs-you', action: 'Sign in' };
 	return { label: 'Signed out', group: 'failed', action: 'Sign in again' };
+}
+
+/** What `/api/soundcloud/cleanup` and a track's cleanup answer. */
+export interface CleanupResult {
+	unfollowed: number;
+	unliked: number;
+	deletedComments: number;
+	deletedReposts: number;
+	failed?: number;
+	firstError?: string | null;
+}
+
+function plural(n: number, word: string): string {
+	return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** "2 unfollows, 1 unlike" — or null when nothing was there. */
+export function cleanupSummary(result: CleanupResult): string | null {
+	const parts: string[] = [];
+	if (result.unfollowed > 0) parts.push(plural(result.unfollowed, 'unfollow'));
+	if (result.unliked > 0) parts.push(plural(result.unliked, 'unlike'));
+	if (result.deletedComments > 0)
+		parts.push(`${plural(result.deletedComments, 'comment')} deleted`);
+	if (result.deletedReposts > 0)
+		parts.push(`${plural(result.deletedReposts, 'repost')} deleted`);
+	return parts.length ? parts.join(', ') : null;
+}
+
+/**
+ * Downloads that finished since the last look: seen before in another stage,
+ * now done. Ones already done when first seen (an earlier session) are not.
+ */
+export function newlyFinished(
+	before: ReadonlyMap<string, QueueItem['stage']>,
+	items: readonly QueueItem[],
+): string[] {
+	return items
+		.filter((item) => {
+			const was = before.get(item.id);
+			return (
+				was !== undefined &&
+				queueGroup(was) !== 'done' &&
+				queueGroup(item.stage) === 'done'
+			);
+		})
+		.map((item) => item.id);
+}
+
+const RUNNING_LABELS: Record<string, string> = {
+	pending: 'Waiting to start',
+	queued: 'Waiting to start',
+	fetching_track: 'Reading the track',
+	waiting_bandcamp_track: 'Finding it on Bandcamp',
+	initializing_browser: 'Opening the browser',
+	preparing_logins: 'Signing in',
+	handling_gates: 'Getting the link',
+	downloading: 'Downloading',
+	processing_audio: 'Converting',
+	cancelling: 'Cancelling',
+};
+
+/** What a running download is doing, for the island. */
+export function runningLabel(stage: QueueStage): string {
+	return RUNNING_LABELS[stage] ?? 'Working';
 }

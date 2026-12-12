@@ -10,11 +10,17 @@ export interface IslandShape {
 	width: number;
 	height: number;
 	content: ReactNode;
+	/**
+	 * Off when the content has its own buttons: the island is then not one
+	 * big button. Defaults to on whenever the island has an `onClick`.
+	 */
+	clickable?: boolean;
 }
 
 interface Layer {
 	key: string;
 	content: ReactNode;
+	clickable: boolean;
 	/** 0 = hidden and blurred, 1 = shown. */
 	s: ReturnType<typeof S>;
 }
@@ -47,14 +53,20 @@ export function MorphIsland({
 	/** Shrinks away; nothing to show. */
 	hidden?: boolean;
 }) {
-	const box = useRef<HTMLButtonElement>(null);
+	const box = useRef<HTMLDivElement>(null);
+	const clickable = Boolean(onClick) && shape.clickable !== false;
 	const layerEls = useRef(new Map<string, HTMLDivElement>());
 	const st = useRef({
 		W: S(shape.width, ...SIZE),
 		H: S(shape.height, ...SIZE),
 	});
 	const [layers, setLayers] = useState<Layer[]>(() => [
-		{ key: shape.key, content: shape.content, s: S(1, ...IN) },
+		{
+			key: shape.key,
+			content: shape.content,
+			clickable: Boolean(onClick) && shape.clickable !== false,
+			s: S(1, ...IN),
+		},
 	]);
 	const live = useRef(layers);
 	live.current = layers;
@@ -111,6 +123,7 @@ export function MorphIsland({
 		const incoming: Layer = {
 			key: shape.key,
 			content: shape.content,
+			clickable,
 			s: S(0, ...IN),
 		};
 		for (const l of live.current) {
@@ -138,35 +151,54 @@ export function MorphIsland({
 	// The shown layer always has the latest content (a percent that ticks up).
 	const shown = layers.map((l, i) =>
 		i === layers.length - 1 && l.key === shape.key
-			? { ...l, content: shape.content }
+			? { ...l, content: shape.content, clickable }
 			: l,
 	);
 
-	const Tag = onClick ? 'button' : 'div';
+	// The box is always a plain div, so its size springs keep their element;
+	// a layer that opens something is a button filling the island.
 	return (
-		<Tag
-			ref={box as never}
-			type={onClick ? 'button' : undefined}
+		<div
+			ref={box}
 			className="isl"
 			data-hidden={hidden || undefined}
 			aria-hidden={hidden || undefined}
-			tabIndex={hidden ? -1 : undefined}
-			aria-label={label}
-			onClick={onClick}
+			inert={hidden || undefined}
 		>
-			{shown.map((l) => (
-				<div
-					key={l.key}
-					ref={(el) => {
-						if (el) layerEls.current.set(l.key, el);
-						else layerEls.current.delete(l.key);
-					}}
-					className="isl-layer"
-					aria-hidden={l.key !== shape.key || undefined}
-				>
-					{l.content}
-				</div>
-			))}
-		</Tag>
+			{shown.map((l) => {
+				const current = l.key === shape.key;
+				const ref = (el: HTMLElement | null) => {
+					if (el) layerEls.current.set(l.key, el as HTMLDivElement);
+					else layerEls.current.delete(l.key);
+				};
+				if (l.clickable) {
+					return (
+						<button
+							key={l.key}
+							ref={ref}
+							type="button"
+							className="isl-layer isl-hit"
+							aria-hidden={!current || undefined}
+							tabIndex={current && !hidden ? undefined : -1}
+							aria-label={current ? label : undefined}
+							onClick={current ? onClick : undefined}
+						>
+							{l.content}
+						</button>
+					);
+				}
+				return (
+					<div
+						key={l.key}
+						ref={ref}
+						className="isl-layer"
+						aria-hidden={!current || undefined}
+						inert={!current || undefined}
+					>
+						{l.content}
+					</div>
+				);
+			})}
+		</div>
 	);
 }

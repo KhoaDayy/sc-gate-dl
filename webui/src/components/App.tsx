@@ -45,6 +45,7 @@ import {
 	shouldAutoStartDeepLink,
 	shouldUseEmbeddedLayout,
 } from './deepLink';
+import { cleanupSummary } from './desktopApi';
 import { GateAttentionMessage } from './GateAttentionMessage';
 import { StepProgress } from './motion/StepProgress';
 import { RecordSleeve } from './RecordSleeve';
@@ -449,28 +450,20 @@ export async function cleanUpSoundcloudAccount(): Promise<void> {
 			);
 		}
 
-		const parts: string[] = [];
-		if (data.unfollowed > 0) {
-			parts.push(
-				`${data.unfollowed} unfollow${data.unfollowed === 1 ? '' : 's'}`,
-			);
-		}
-		if (data.unliked > 0) {
-			parts.push(`${data.unliked} unlike${data.unliked === 1 ? '' : 's'}`);
-		}
-		if (data.deletedComments > 0) {
-			parts.push(
-				`${data.deletedComments} comment${data.deletedComments === 1 ? '' : 's'} deleted`,
-			);
-		}
-		if (data.deletedReposts > 0) {
-			parts.push(
-				`${data.deletedReposts} repost${data.deletedReposts === 1 ? '' : 's'} deleted`,
-			);
-		}
+		const summary = cleanupSummary(data);
+		const description = summary ?? 'Nothing needed cleaning up.';
 
-		const description =
-			parts.length > 0 ? parts.join(', ') : 'Nothing needed cleaning up.';
+		if (data.failed > 0) {
+			toast.warning(
+				`SoundCloud refused ${data.failed} item${data.failed === 1 ? '' : 's'}`,
+				{
+					id: toastId,
+					description: `${summary ? `${summary}. ` : ''}${data.firstError ?? 'Check the server log.'}`,
+					duration: 12_000,
+				},
+			);
+			return;
+		}
 
 		toast.success('SoundCloud cleaned up', {
 			id: toastId,
@@ -487,7 +480,12 @@ export async function cleanUpSoundcloudAccount(): Promise<void> {
 const SERVER_OUTDATED_TOAST_ID = 'server-outdated';
 const VERSION_RECHECK_MS = 15 * 60 * 1000;
 
-export default function App() {
+export default function App({
+	toaster = true,
+}: {
+	/** The desktop app shows toasts itself, so they stay visible on every view. */
+	toaster?: boolean;
+} = {}) {
 	const [step, setStep] = useState<Step>('url');
 	const [soundcloudUrl, setSoundcloudUrl] = useState('');
 	const [gateUrlInput, setGateUrlInput] = useState('');
@@ -1586,7 +1584,9 @@ export default function App() {
 		<div
 			className={`app${embedded ? ' is-embedded' : ''}${step === 'url' ? ' is-start' : ''}`}
 		>
-			<Toaster closeButton theme="light" position="bottom-center" />
+			{toaster && (
+				<Toaster closeButton theme="light" position="bottom-center" />
+			)}
 			<ConfirmDialog
 				ref={initializeLoginsDialogRef}
 				title="Initialize logins?"
