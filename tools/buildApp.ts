@@ -32,6 +32,9 @@ async function run(command: string[], cwd = ROOT): Promise<string> {
 }
 
 const commit = await run(['git', 'rev-parse', 'HEAD']).catch(() => '');
+// The release tag, set by the release workflow; the app checks GitHub for a
+// newer one. A local build has none and does not check.
+const version = process.env.SC_GATE_DL_VERSION?.trim() ?? '';
 
 console.log('Building the Web UI...');
 await run([process.execPath, 'run', 'build'], join(ROOT, 'webui'));
@@ -52,6 +55,8 @@ await run([
 	'ffmpeg-static',
 	'--define',
 	`SC_GATE_DL_BUILD_COMMIT=${JSON.stringify(commit || 'unknown')}`,
+	'--define',
+	`SC_GATE_DL_BUILD_VERSION=${JSON.stringify(version)}`,
 	...(windows ? ['--windows-title=sc-gate-dl'] : []),
 	join(ROOT, 'src', 'app.ts'),
 	'--outfile',
@@ -65,17 +70,15 @@ await cp(join(ROOT, '.env.example'), join(out, '.env.example'));
 const app = windows ? 'sc-gate-dl.exe' : './sc-gate-dl';
 await writeFile(
 	join(out, 'README.txt'),
-	`sc-gate-dl ${commit.slice(0, 7)}
+	`sc-gate-dl ${version || commit.slice(0, 7)}
 
 Needs FFmpeg (ffmpeg and ffprobe) and yt-dlp on your PATH.
 
-First run: set up your SoundCloud login and gate details
-  ${app} cli
+Open the app (double-click it, or run ${app}), then sign in under
+Settings > Accounts and fill in Settings > Gate details.
 
-Then open the app (double-click it, or):
-  ${app}
-
-Everything it keeps (.env, browser-data, downloads) stays in this folder.
+Everything it keeps (.env, browser-data) stays in this folder. To update,
+unzip a newer release over this folder: your settings and logins stay.
 Docs: https://github.com/KhoaDayy/sc-gate-dl
 `.replace(/\n/g, windows ? '\r\n' : '\n'),
 );

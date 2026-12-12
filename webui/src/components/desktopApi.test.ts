@@ -13,6 +13,7 @@ import {
 	parseLinks,
 	type QueueItem,
 	queueGroup,
+	releaseStatus,
 	runningLabel,
 } from './desktopApi';
 
@@ -205,5 +206,32 @@ describe('configChanges', () => {
 		expect(
 			configChanges(fields, saved, { SC_API_PROXY: 'http://h:1' }, new Set()),
 		).toEqual({ SC_API_PROXY: 'http://h:1' });
+	});
+});
+
+describe('releaseStatus', () => {
+	test('names the newer release and how to update', () => {
+		const status = releaseStatus({
+			version: 'v0.1.1',
+			latest: 'v0.1.2',
+			url: 'https://github.com/x/releases/tag/v0.1.2',
+			outdated: true,
+		});
+		expect(status.label).toBe('v0.1.2 is out');
+		expect(status.hint).toContain('You have v0.1.1');
+	});
+
+	test('up to date, offline and from source read apart', () => {
+		const base = { url: null, outdated: false };
+		expect(
+			releaseStatus({ ...base, version: 'v0.1.1', latest: 'v0.1.1' }).hint,
+		).toBe('This is the newest release.');
+		expect(
+			releaseStatus({ ...base, version: 'v0.1.1', latest: null }).hint,
+		).toContain('Could not reach GitHub');
+		expect(releaseStatus({ ...base, version: null, latest: null }).label).toBe(
+			'From source',
+		);
+		expect(releaseStatus(null).label).toBe('Checking');
 	});
 });

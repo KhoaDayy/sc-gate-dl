@@ -319,3 +319,39 @@ export function configChanges(
 	}
 	return changes;
 }
+
+/** `GET /api/app-release`: the packaged app's release and GitHub's newest. */
+export type AppRelease = {
+	version: string | null;
+	latest: string | null;
+	url: string | null;
+	outdated: boolean;
+};
+
+/** What Settings says about updates. */
+export function releaseStatus(release: AppRelease | null): {
+	label: string;
+	hint: string;
+} {
+	if (!release)
+		return { label: 'Checking', hint: 'Looking for a newer release.' };
+	if (!release.version) {
+		return {
+			label: 'From source',
+			hint: 'This copy runs from a Git checkout. Update it with git pull, then start it again.',
+		};
+	}
+	if (release.outdated && release.latest) {
+		return {
+			label: `${release.latest} is out`,
+			hint: `You have ${release.version}. Download the new zip and unzip it over this folder: your settings and logins stay.`,
+		};
+	}
+	if (!release.latest) {
+		return {
+			label: release.version,
+			hint: 'Could not reach GitHub to look for a newer release.',
+		};
+	}
+	return { label: release.version, hint: 'This is the newest release.' };
+}

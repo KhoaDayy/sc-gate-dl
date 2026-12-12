@@ -59,6 +59,7 @@ import { jobStore } from './jobStore';
 import { libraryDirFromEnv, moveIntoLibrary } from './libraryDestination';
 import { MypresskitDownloader } from './mypresskit';
 import { PumpyoursoundDownloader } from './pumpyoursound';
+import { createReleaseChecker } from './releaseCheck';
 import {
 	isSoundcloudPlaylistUrl,
 	parseArtworkUrl,
@@ -148,6 +149,7 @@ const downloadHistory = new DownloadHistory();
 let keepHistory = historyEnabledFromEnv();
 const API_PORT = apiPortFromEnv();
 const serverVersion = createVersionChecker();
+const appRelease = createReleaseChecker();
 // Start the first check now, so the Web UI's first request rarely waits for it.
 void serverVersion();
 /** Web UI jobs stop for tags unless `SC_GATE_DL_REVIEW_TAGS=false`. */
@@ -1217,6 +1219,15 @@ const server = Bun.serve({
 				setupNeeded: DESKTOP ? missingConfig(process.env) : [],
 			}),
 		'/api/version': async () => jsonResponse(await serverVersion()),
+
+		/** The packaged app's release and the newest one on GitHub. */
+		'/api/app-release': {
+			GET: desktopRoute(async (req) =>
+				jsonResponse(
+					await appRelease(new URL(req.url).searchParams.has('refresh')),
+				),
+			),
+		},
 
 		/** The .env settings Settings edits; logins are not among them. */
 		'/api/config': {

@@ -37,6 +37,7 @@ import App, {
 import { resolveApiBase } from './apiBase';
 import {
 	type AppConfig,
+	type AppRelease,
 	type CleanupResult,
 	type ConfigField,
 	cleanupSummary,
@@ -55,6 +56,7 @@ import {
 	parseLinks,
 	type QueueItem,
 	queueGroup,
+	releaseStatus,
 	responseError,
 	runningLabel,
 } from './desktopApi';
@@ -506,6 +508,30 @@ async function tellLastCrash(): Promise<void> {
 	}
 }
 
+const RELEASE_TOAST = 'new-release';
+
+/** Opens a release page in the default browser, outside the app window. */
+function openRelease(url: string): void {
+	window.open(url, '_blank', 'noopener');
+}
+
+/** Once per start: says so when GitHub has a newer release of the app. */
+async function tellNewRelease(): Promise<void> {
+	try {
+		const release = await api<AppRelease>('/api/app-release');
+		if (!release.outdated || !release.latest || !release.url) return;
+		const { url } = release;
+		toast.info(`sc-gate-dl ${release.latest} is out`, {
+			id: RELEASE_TOAST,
+			description: releaseStatus(release).hint,
+			duration: Number.POSITIVE_INFINITY,
+			action: { label: 'Download', onClick: () => openRelease(url) },
+		});
+	} catch {
+		// Older server, or offline: Settings can check again.
+	}
+}
+
 function useQueue() {
 	const [items, setItems] = useState<QueueItem[]>([]);
 	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
@@ -534,6 +560,7 @@ function useQueue() {
 	// A crash before this window opened (the launcher restarted the server).
 	useEffect(() => {
 		void tellLastCrash();
+		void tellNewRelease();
 	}, []);
 
 	const busy = items.some((item) => isQueueItemBusy(item.stage));
@@ -1817,6 +1844,75 @@ function Accounts() {
 	);
 }
 
+/** The app's version, and the newest release on GitHub. */
+function Updates() {
+	const [release, setRelease] = useState<AppRelease | null>(null);
+	const [checking, setChecking] = useState(false);
+
+	const check = useCallback(async (refresh: boolean) => {
+		setChecking(true);
+		try {
+			const next = await api<AppRelease>(
+				refresh ? '/api/app-release?refresh=1' : '/api/app-release',
+			);
+			setRelease(next);
+			if (!next.outdated) toast.dismiss(RELEASE_TOAST);
+		} catch (error) {
+			toast.error('Could not look for updates', {
+				description: errorText(error),
+			});
+		} finally {
+			setChecking(false);
+		}
+	}, []);
+
+	useEffect(() => {
+		void check(false);
+	}, [check]);
+
+	const status = releaseStatus(release);
+	const url = release?.outdated ? release.url : null;
+	return (
+		<section className="desk-setting desk-switch-row">
+			<div className="desk-switch-text">
+				<h2 className="desk-subtitle desk-account">
+					Updates
+					<span
+						className="desk-status"
+						data-group={release?.outdated ? 'active' : 'done'}
+					>
+						<ScrambleText text={status.label} />
+					</span>
+				</h2>
+				<p className="desk-hint">{status.hint}</p>
+			</div>
+			{url ? (
+				<button
+					type="button"
+					className="btn-primary btn-small"
+					onClick={() => openRelease(url)}
+				>
+					<Download />
+					Download {release?.latest}
+				</button>
+			) : (
+				release?.version && (
+					<button
+						type="button"
+						className="btn-secondary btn-small"
+						disabled={checking}
+						aria-busy={checking}
+						onClick={() => void check(true)}
+					>
+						<RotateCcw />
+						{checking ? 'Checking' : 'Check now'}
+					</button>
+				)
+			)}
+		</section>
+	);
+}
+
 /** A loaded playlist: pick its tracks as a list, or one card at a time. */
 function PlaylistPicker({
 	playlist,
@@ -2455,6 +2551,10 @@ function SettingsPanel({
 			</div>
 
 			<GateDetails onSaved={onSetupChanged} />
+
+			<div className="desk-card desk-settings-card">
+				<Updates />
+			</div>
 		</section>
 	);
 }
