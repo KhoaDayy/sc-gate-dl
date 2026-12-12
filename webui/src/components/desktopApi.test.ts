@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	cleanupSummary,
 	filterHistory,
 	formatFinishedAt,
 	formatTrackDuration,
 	type HistoryEntry,
 	isPlaylistLink,
 	loginView,
+	newlyFinished,
 	parseLinks,
+	type QueueItem,
 	queueGroup,
 } from './desktopApi';
 
@@ -98,5 +101,55 @@ describe('loginView', () => {
 			expect(loginView(state).group).toBe('failed');
 		}
 		expect(loginView('unverifiable').label).toBe('Could not check');
+	});
+});
+
+describe('newlyFinished', () => {
+	const item = (id: string, stage: QueueItem['stage']) =>
+		({ id, stage }) as QueueItem;
+
+	test('offers only downloads seen finishing, not ones already done', () => {
+		const before = new Map<string, QueueItem['stage']>([
+			['a', 'downloading'],
+			['b', 'ready'],
+			['c', 'waiting_metadata'],
+		]);
+		expect(
+			newlyFinished(before, [
+				item('a', 'ready'),
+				item('b', 'ready'),
+				item('c', 'waiting_metadata'),
+				item('d', 'ready'),
+			]),
+		).toEqual(['a']);
+	});
+
+	test('a failed download is not offered', () => {
+		const before = new Map<string, QueueItem['stage']>([['a', 'downloading']]);
+		expect(newlyFinished(before, [item('a', 'error')])).toEqual([]);
+	});
+});
+
+describe('cleanupSummary', () => {
+	test('names what was undone', () => {
+		expect(
+			cleanupSummary({
+				unfollowed: 2,
+				unliked: 1,
+				deletedComments: 1,
+				deletedReposts: 0,
+			}),
+		).toBe('2 unfollows, 1 unlike, 1 comment deleted');
+	});
+
+	test('is empty when nothing was there', () => {
+		expect(
+			cleanupSummary({
+				unfollowed: 0,
+				unliked: 0,
+				deletedComments: 0,
+				deletedReposts: 0,
+			}),
+		).toBeNull();
 	});
 });

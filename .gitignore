@@ -54,3 +54,6 @@ data/
 
 # reanimate captures and comparisons
 .reanimate/
+
+# why the desktop server last stopped
+.last-crash.json

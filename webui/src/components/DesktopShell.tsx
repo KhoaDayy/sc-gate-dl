@@ -24,7 +24,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { toast } from 'sonner';
+import { Toaster, toast } from 'sonner';
 import App, {
 	CLEANUP_SOUNDCLOUD_DESCRIPTION,
 	cleanMetadataFields,
@@ -35,6 +35,8 @@ import App, {
 } from './App';
 import { resolveApiBase } from './apiBase';
 import {
+	type CleanupResult,
+	cleanupSummary,
 	filterHistory,
 	formatFinishedAt,
 	formatTrackDuration,
@@ -43,6 +45,7 @@ import {
 	isQueueItemBusy,
 	type Logins,
 	loginView,
+	newlyFinished,
 	type Playlist,
 	type LoginProvider as Provider,
 	parseLinks,
@@ -94,6 +97,7 @@ const QUEUE_FORMAT_KEY = 'sc-gate-dl-queue-format';
 const NAV_COLLAPSED_KEY = 'sc-gate-dl-nav-collapsed';
 const QUEUE_BROWSER_MODE_KEY = 'sc-gate-dl-queue-browser-mode';
 const QUEUE_REVIEW_TAGS_KEY = 'sc-gate-dl-queue-review-tags';
+const OFFER_CLEANUP_KEY = 'sc-gate-dl-offer-track-cleanup';
 
 const FORMATS = [
 	{ value: 'mp3-320', label: 'MP3' },
@@ -236,6 +240,9 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	const [reviewTags, setReviewTags] = useState(
 		() => readStorage(QUEUE_REVIEW_TAGS_KEY) !== 'false',
 	);
+	const [offerCleanup, setOfferCleanup] = useState(
+		() => readStorage(OFFER_CLEANUP_KEY) !== 'false',
+	);
 	const queue = useQueue();
 	const [collapsed, setCollapsed] = useState(() => {
 		const stored = readStorage(NAV_COLLAPSED_KEY);
@@ -264,6 +271,11 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		setReviewTags: (on: boolean) => {
 			setReviewTags(on);
 			writeStorage(QUEUE_REVIEW_TAGS_KEY, String(on));
+		},
+		offerCleanup,
+		setOfferCleanup: (on: boolean) => {
+			setOfferCleanup(on);
+			writeStorage(OFFER_CLEANUP_KEY, String(on));
 		},
 	};
 
@@ -309,6 +321,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	);
 
 	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
+	const cleanup = useTrackCleanup(queue.items, offerCleanup);
 	const activeCount = visible.filter((item) =>
 		isQueueItemBusy(item.stage),
 	).length;
@@ -381,7 +394,11 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 			/>
 
 			<div className="desk-island">
-				<StatusIsland items={visible} onOpen={() => setView('downloads')} />
+				<StatusIsland
+					items={visible}
+					cleanup={cleanup}
+					onOpen={() => setView('downloads')}
+				/>
 			</div>
 
 			{/* The Web UI stays mounted, so a download keeps going on other views. */}
@@ -396,8 +413,9 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						Downloads
 					</button>
 				</div>
-				<App />
+				<App toaster={false} />
 			</div>
+			<Toaster closeButton theme="light" position="bottom-center" />
 
 			{view !== 'search' && (
 				<main className="desk-main">
@@ -425,16 +443,53 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	);
 }
 
+const OFFLINE_TOAST = 'server-offline';
+
+/** Says why the server stopped last time, once, after the launcher restarted it. */
+async function tellLastCrash(): Promise<void> {
+	try {
+		const { crash } = await api<{
+			crash: { message: string; at: string } | null;
+		}>('/api/last-crash');
+		if (!crash) return;
+		toast.error('sc-gate-dl restarted after an error', {
+			id: 'server-crash',
+			description: `${crash.message.replace(/[.\s]*$/, '.')} Downloads that were running stopped; add them again.`,
+			duration: Number.POSITIVE_INFINITY,
+		});
+	} catch {
+		// Older server, or still starting.
+	}
+}
+
 function useQueue() {
 	const [items, setItems] = useState<QueueItem[]>([]);
 	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 
+	const failures = useRef(0);
 	const refresh = useCallback(async () => {
 		try {
 			setItems((await api<{ jobs: QueueItem[] }>('/api/jobs')).jobs);
+			if (failures.current >= 2) toast.dismiss(OFFLINE_TOAST);
+			if (failures.current > 0) void tellLastCrash();
+			failures.current = 0;
 		} catch {
-			// The server may be restarting; the next poll tries again.
+			// The server may be restarting; say so once it is gone for a while.
+			failures.current += 1;
+			if (failures.current === 2) {
+				toast.loading('Lost the connection to sc-gate-dl', {
+					id: OFFLINE_TOAST,
+					description:
+						'Reconnecting. If it does not come back, check the terminal window.',
+					duration: Number.POSITIVE_INFINITY,
+				});
+			}
 		}
+	}, []);
+
+	// A crash before this window opened (the launcher restarted the server).
+	useEffect(() => {
+		void tellLastCrash();
 	}, []);
 
 	const busy = items.some((item) => isQueueItemBusy(item.stage));
@@ -471,12 +526,136 @@ function PanelHeader({
 	);
 }
 
+type TrackCleanup = {
+	/** Finished downloads waiting for an answer, newest last. */
+	offered: QueueItem[];
+	phase:
+		| { kind: 'offer' }
+		| { kind: 'working'; count: number }
+		| { kind: 'result'; ok: boolean; title: string; text: string };
+	accept: () => void;
+	dismiss: () => void;
+};
+
+/**
+ * After a download finishes, offer to undo what its gate did on SoundCloud:
+ * only that track, not the whole account.
+ */
+function useTrackCleanup(items: QueueItem[], enabled: boolean): TrackCleanup {
+	const stages = useRef(new Map<string, QueueItem['stage']>());
+	const [ids, setIds] = useState<string[]>([]);
+	const [phase, setPhase] = useState<TrackCleanup['phase']>({ kind: 'offer' });
+	const resultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		const fresh = newlyFinished(stages.current, items);
+		stages.current = new Map(items.map((item) => [item.id, item.stage]));
+		if (enabled && fresh.length) {
+			setIds((current) => [
+				...current,
+				...fresh.filter((id) => !current.includes(id)),
+			]);
+		}
+	}, [items, enabled]);
+
+	useEffect(() => {
+		if (!enabled) setIds([]);
+	}, [enabled]);
+
+	useEffect(
+		() => () => {
+			if (resultTimer.current) clearTimeout(resultTimer.current);
+		},
+		[],
+	);
+
+	// A download removed from the list is no longer offered.
+	const offered = ids
+		.map((id) => items.find((item) => item.id === id))
+		.filter((item): item is QueueItem => item !== undefined);
+
+	const showResult = (ok: boolean, title: string, text: string) => {
+		setPhase({ kind: 'result', ok, title, text });
+		if (resultTimer.current) clearTimeout(resultTimer.current);
+		resultTimer.current = setTimeout(
+			() => setPhase({ kind: 'offer' }),
+			ok ? 3200 : 6000,
+		);
+	};
+
+	const accept = () => {
+		const batch = offered;
+		if (!batch.length || phase.kind === 'working') return;
+		setIds([]);
+		setPhase({ kind: 'working', count: batch.length });
+		void (async () => {
+			const total: CleanupResult = {
+				unfollowed: 0,
+				unliked: 0,
+				deletedComments: 0,
+				deletedReposts: 0,
+				failed: 0,
+				firstError: null,
+			};
+			for (const item of batch) {
+				try {
+					const response = await fetch(
+						`${API_BASE}/api/job/${item.id}/soundcloud-cleanup`,
+						{ method: 'POST' },
+					);
+					if (!response.ok) throw new Error(await responseError(response));
+					const data = (await response.json()) as CleanupResult;
+					total.unfollowed += data.unfollowed;
+					total.unliked += data.unliked;
+					total.deletedComments += data.deletedComments;
+					total.deletedReposts += data.deletedReposts;
+					total.failed = (total.failed ?? 0) + (data.failed ?? 0);
+					total.firstError ??= data.firstError ?? null;
+				} catch (error) {
+					total.failed = (total.failed ?? 0) + 1;
+					total.firstError ??=
+						error instanceof Error ? error.message : 'Cleanup failed';
+				}
+			}
+			const summary = cleanupSummary(total);
+			if (total.failed) {
+				showResult(
+					false,
+					'Cleanup was not finished',
+					summary ? `Only ${summary}` : 'SoundCloud refused it',
+				);
+				toast.warning('Cleanup was not finished', {
+					description: `${summary ? `${summary}. ` : ''}${total.firstError ?? 'Check the server log.'}`,
+					duration: 12_000,
+				});
+			} else {
+				showResult(
+					true,
+					batch.length === 1
+						? 'Track cleaned up'
+						: `${batch.length} tracks cleaned up`,
+					summary ?? 'Nothing was left to undo',
+				);
+			}
+		})();
+	};
+
+	return {
+		offered,
+		phase,
+		accept,
+		dismiss: () => setIds([]),
+	};
+}
+
 /** The island at the top: what the downloads are doing, from anywhere. */
 function StatusIsland({
 	items,
+	cleanup,
 	onOpen,
 }: {
 	items: QueueItem[];
+	cleanup: TrackCleanup;
 	onOpen: () => void;
 }) {
 	const needs = items.filter((item) => queueGroup(item.stage) === 'needs-you');
@@ -488,7 +667,46 @@ function StatusIsland({
 	let label: string;
 	const first = needs[0];
 	const lead = running[0];
-	if (first) {
+	const { phase, offered } = cleanup;
+	const offer = offered[offered.length - 1];
+	if (phase.kind === 'working') {
+		label = 'Cleaning up SoundCloud';
+		shape = {
+			key: 'cleaning',
+			width: 236,
+			height: 36,
+			clickable: false,
+			content: (
+				<span className="isl-row isl-small">
+					<span className="isl-spin" aria-hidden="true" />
+					<span className="isl-title">
+						{phase.count === 1
+							? 'Cleaning up the track'
+							: `Cleaning up ${phase.count} tracks`}
+					</span>
+				</span>
+			),
+		};
+	} else if (phase.kind === 'result') {
+		label = `${phase.title}. ${phase.text}`;
+		shape = {
+			key: `cleaned-${phase.ok}`,
+			width: 380,
+			height: 56,
+			clickable: false,
+			content: (
+				<span className="isl-row isl-result" role="status">
+					<span className="isl-mark" data-ok={phase.ok || undefined}>
+						{phase.ok ? <Check aria-hidden="true" /> : <X aria-hidden="true" />}
+					</span>
+					<span className="isl-text">
+						<span className="isl-title">{phase.title}</span>
+						<span className="isl-sub">{phase.text}</span>
+					</span>
+				</span>
+			),
+		};
+	} else if (first) {
 		const tagsOnly = needs.every((item) => item.stage === 'waiting_metadata');
 		const gatesOnly = needs.every((item) => item.stage !== 'waiting_metadata');
 		const title =
@@ -540,6 +758,46 @@ function StatusIsland({
 						<span className="isl-sub">{lead.title ?? lead.soundcloudUrl}</span>
 					</span>
 					<span className="isl-pct">{percent}%</span>
+				</span>
+			),
+		};
+	} else if (offer) {
+		const many = offered.length > 1;
+		label = many
+			? `${offered.length} downloads finished. Undo their follows, likes, reposts and comments on SoundCloud?`
+			: `${offer.title ?? 'Download'} finished. Undo its follow, like, repost and comment on SoundCloud?`;
+		shape = {
+			key: 'offer',
+			width: 420,
+			height: 56,
+			clickable: false,
+			content: (
+				<span className="isl-row">
+					<Artwork url={offer.artworkUrl} />
+					<span className="isl-text">
+						<span className="isl-title">
+							{many
+								? `Clean up ${offered.length} tracks?`
+								: 'Clean up this track?'}
+						</span>
+						<span className="isl-sub">
+							{many
+								? 'Unfollow, unlike and remove what their gates did'
+								: (offer.title ?? offer.soundcloudUrl)}
+						</span>
+					</span>
+					<span className="isl-actions">
+						<button type="button" className="isl-btn" onClick={cleanup.dismiss}>
+							Keep
+						</button>
+						<button
+							type="button"
+							className="isl-btn isl-btn-main"
+							onClick={cleanup.accept}
+						>
+							Clean up
+						</button>
+					</span>
 				</span>
 			),
 		};
@@ -1679,6 +1937,8 @@ function SettingsPanel({
 	setBrowserMode,
 	reviewTags,
 	setReviewTags,
+	offerCleanup,
+	setOfferCleanup,
 }: {
 	browserModes: string[];
 	format: Format;
@@ -1687,6 +1947,8 @@ function SettingsPanel({
 	setBrowserMode: (value: string) => void;
 	reviewTags: boolean;
 	setReviewTags: (on: boolean) => void;
+	offerCleanup: boolean;
+	setOfferCleanup: (on: boolean) => void;
 }) {
 	const panel = useRef<HTMLElement>(null);
 	useStaggerIn(panel);
@@ -1928,6 +2190,22 @@ function SettingsPanel({
 
 			<div className="desk-card desk-settings-card">
 				<Accounts />
+				<section className="desk-setting desk-switch-row">
+					<div className="desk-switch-text">
+						<label className="desk-subtitle" htmlFor="offer-cleanup">
+							Offer to clean up each track
+						</label>
+						<p className="desk-hint">
+							When a download finishes, the island asks whether to undo the
+							follow, like, repost and comment its gate made.
+						</p>
+					</div>
+					<ToggleSwitch
+						id="offer-cleanup"
+						checked={offerCleanup}
+						onChange={setOfferCleanup}
+					/>
+				</section>
 				<section className="desk-setting desk-switch-row">
 					<div className="desk-switch-text">
 						<h2 className="desk-subtitle">Clean up SoundCloud</h2>

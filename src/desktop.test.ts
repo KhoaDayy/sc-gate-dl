@@ -8,6 +8,7 @@ import {
 	defaultLibraryDir,
 	isOlderInstance,
 	openUrlCommand,
+	shouldRestart,
 	waitForWindowsClosed,
 	webuiBuildIsStale,
 	windowProfileDir,
@@ -143,5 +144,35 @@ describe('waitForWindowsClosed', () => {
 			async () => {},
 		);
 		expect(reads).toBe(4);
+	});
+});
+
+describe('shouldRestart', () => {
+	test('not when the server never started and stopped at once (setup)', () => {
+		expect(shouldRestart({ everReady: false, ranMs: 2000, restarts: [] })).toBe(
+			false,
+		);
+	});
+
+	test('after a crash, even one soon after the last restart', () => {
+		expect(
+			shouldRestart({ everReady: true, ranMs: 3000, restarts: [], now: 1e6 }),
+		).toBe(true);
+	});
+
+	test('gives up after 5 crashes in 2 minutes', () => {
+		const now = 1e6;
+		const recent = [now - 1000, now - 2000, now - 3000, now - 4000, now - 5000];
+		expect(
+			shouldRestart({ everReady: true, ranMs: 9e5, restarts: recent, now }),
+		).toBe(false);
+		expect(
+			shouldRestart({
+				everReady: true,
+				ranMs: 9e5,
+				restarts: recent.map((at) => at - 200_000),
+				now,
+			}),
+		).toBe(true);
 	});
 });
