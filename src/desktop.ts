@@ -322,7 +322,7 @@ async function main(): Promise<void> {
 			process.exit(1);
 		}
 	}
-	if (running) {
+	if (running && !running.desktop) {
 		console.error(
 			`Another sc-gate-dl server (not the app) is using port ${apiPort}. Stop it, or set SC_GATE_DL_PORT, then run "bun run app" again.`,
 		);
