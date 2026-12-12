@@ -1,0 +1,99 @@
+name: Build Windows app
+
+# Builds the server and the installer and starts both once. The installer is
+# kept as the run's artifact; the release workflow attaches it to a release.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) the build is stamped with; empty for a test build
+        type: string
+        default: ""
+      ref:
+        description: Commit to build; empty for the commit the run started on
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the app
+        run: bun run build:app bun-windows-x64
+        env:
+          SC_GATE_DL_VERSION: ${{ env.TAG }}
+
+      - name: Smoke test the app's server
+        shell: pwsh
+        run: |
+          $dir = "release/sc-gate-dl-windows-x64"
+          # Stand-ins for FFmpeg, which the server only looks up at start.
+          New-Item -ItemType Directory -Force fakebin | Out-Null
+          Set-Content fakebin/ffmpeg.cmd "@exit /b 0"
+          Set-Content fakebin/ffprobe.cmd "@exit /b 0"
+          $env:PATH = "$PWD\fakebin;$env:PATH"
+          # What the server writes goes here, not into the folder that ships.
+          $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\server-data"
+          $env:SC_GATE_DL_DESKTOP = "1"
+          $env:SC_GATE_DL_PORT = "3990"
+          $server = Start-Process -FilePath "$dir/sc-gate-dl.exe" -ArgumentList "--server" -PassThru -NoNewWindow
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $caps = Invoke-RestMethod http://127.0.0.1:3990/api/capabilities
+              $ok = $caps.desktop -eq $true
+            } catch {}
+          }
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "The packaged server did not answer" }
+
+      - name: Build the installer
+        working-directory: electron
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          version="${TAG#v}"
+          npx electron-builder --win nsis --publish never -c.extraMetadata.version="${version:-0.0.0}"
+
+      - name: Smoke test the installed app
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\fakebin;$env:PATH"
+          $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\app-data"
+          $app = Start-Process -FilePath "electron/dist/win-unpacked/sc-gate-dl.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 90 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $page = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4321/
+              $caps = Invoke-RestMethod http://127.0.0.1:3000/api/capabilities
+              $ok = $page.StatusCode -eq 200 -and $caps.desktop -eq $true
+            } catch {}
+          }
+          taskkill /PID $app.Id /T /F | Out-Null
+          Get-Content "$env:SC_GATE_DL_DATA_DIR\sc-gate-dl.log" -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "The app did not start its server" }
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sc-gate-dl-setup
+          path: electron/dist/sc-gate-dl-Setup-*.exe
+          if-no-files-found: error

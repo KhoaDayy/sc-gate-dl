@@ -122,3 +122,4 @@ The [userscript](docs/usage.md#-userscript) adds a download icon next to the sto
 | [How it works](docs/how-it-works.md) | You want to know how gates are found, unlocked, converted and tagged. |
 | [Running on a server](docs/server.md) | You run sc-gate-dl on another machine. |
 | [HTTP API](docs/api.md) | You write a client for the API. |
+| [Releasing](docs/releasing.md) | You publish a new version of the Windows app. |
