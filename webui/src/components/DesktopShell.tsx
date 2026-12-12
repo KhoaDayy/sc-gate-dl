@@ -217,7 +217,8 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	const queue = useQueue();
 	const [collapsed, setCollapsed] = useState(() => {
 		const stored = readStorage(NAV_COLLAPSED_KEY);
-		return stored === null ? window.innerWidth < 880 : stored === 'true';
+		// Folded to icons until the user opens it; the choice is remembered.
+		return stored === null || stored === 'true';
 	});
 
 	// A folded sidebar opens while its search is open, then folds back.
