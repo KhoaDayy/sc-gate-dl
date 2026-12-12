@@ -25,7 +25,7 @@ You also need accounts:
 ## 📥 Install
 
 ```bash
-git clone https://github.com/D3SOX/sc-gate-dl
+git clone https://github.com/KhoaDayy/sc-gate-dl
 cd sc-gate-dl
 bun install
 ```

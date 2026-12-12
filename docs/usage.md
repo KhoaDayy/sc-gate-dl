@@ -132,10 +132,10 @@ The Web UI also listens on your local network. To open it from other devices or 
 
 The userscript adds a download icon next to the store and buy links on SoundCloud's feed and track pages. Clicking it opens the Web UI in a floating panel that you can move and resize, while the page behind stays usable. Clicking another track's download icon while a download is running adds it to a queue that starts automatically once the current download finishes.
 
-[![Install userscript](https://img.shields.io/badge/Install%20userscript-Violentmonkey-3b3b3b?style=for-the-badge&logo=firefoxbrowser&logoColor=white)](https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/userscript/sc-gate-dl.user.js)
+[![Install userscript](https://img.shields.io/badge/Install%20userscript-Violentmonkey-3b3b3b?style=for-the-badge&logo=firefoxbrowser&logoColor=white)](https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/userscript/sc-gate-dl.user.js)
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/). Tampermonkey works too.
-2. Click **Install userscript** above, or open [`userscript/sc-gate-dl.user.js`](https://raw.githubusercontent.com/D3SOX/sc-gate-dl/master/userscript/sc-gate-dl.user.js), and confirm.
+2. Click **Install userscript** above, or open [`userscript/sc-gate-dl.user.js`](https://raw.githubusercontent.com/KhoaDayy/sc-gate-dl/master/userscript/sc-gate-dl.user.js), and confirm.
 3. Start the Web UI with `bun webui`.
 4. On SoundCloud, click the download icon next to the store or cart button.
 
