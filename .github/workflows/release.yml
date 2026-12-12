@@ -9,7 +9,7 @@ on:
       tag:
         description: Release tag to attach the build to (builds the branch this run starts on); leave empty to only build and test
         required: false
-        default: ''
+        default: ""
 
 permissions:
   contents: write
