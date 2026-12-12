@@ -9,6 +9,7 @@ import type {
 const FINISHED_STAGES = new Set<JobStage>(['ready', 'error', 'cancelled']);
 
 type ProgressListener = (progress: JobProgress) => void;
+type FinishListener = (job: Job) => void;
 type BandcampTrackResolver = (url: string | null) => void;
 
 /**
@@ -20,6 +21,7 @@ class JobStore {
 	/** Pending Bandcamp album-track picks (mid-download pause). */
 	private bandcampTrackResolvers: Map<string, BandcampTrackResolver> =
 		new Map();
+	private finishListeners = new Set<FinishListener>();
 
 	/**
 	 * Creates a new job and returns its ID
@@ -65,6 +67,22 @@ class JobStore {
 		};
 		this.jobs.set(id, job);
 		return job;
+	}
+
+	/** Every job, oldest first. */
+	list(): Job[] {
+		return [...this.jobs.values()].sort(
+			(a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+		);
+	}
+
+	/**
+	 * Calls `listener` whenever a job reaches ready, error or cancelled. A job
+	 * restarted after an error can finish again.
+	 */
+	onFinish(listener: FinishListener): () => void {
+		this.finishListeners.add(listener);
+		return () => this.finishListeners.delete(listener);
 	}
 
 	/**
@@ -252,6 +270,16 @@ class JobStore {
 	 * Notify all listeners for a job
 	 */
 	private notifyListeners(id: string, progress: JobProgress): void {
+		const job = this.jobs.get(id);
+		if (job && FINISHED_STAGES.has(progress.stage)) {
+			for (const listener of this.finishListeners) {
+				try {
+					listener(job);
+				} catch (e) {
+					console.error('Error in finish listener:', e);
+				}
+			}
+		}
 		const jobListeners = this.listeners.get(id);
 		if (jobListeners) {
 			for (const listener of jobListeners) {

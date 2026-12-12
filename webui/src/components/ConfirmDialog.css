@@ -4,14 +4,14 @@
 	margin: auto;
 	padding: var(--space-lg);
 	color: var(--type);
-	background: var(--surface-raised);
+	background: var(--surface);
 	border: 1px solid var(--rule);
-	border-radius: var(--radius);
-	box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--shadow-float);
 }
 
 .confirm-dialog::backdrop {
-	background: rgb(0 0 0 / 60%);
+	background: rgb(28 27 25 / 32%);
 }
 
 .confirm-dialog-title {

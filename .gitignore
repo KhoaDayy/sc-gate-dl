@@ -50,3 +50,7 @@ exports
 # local debug
 scripts
 *.mhtml
+data/
+
+# reanimate captures and comparisons
+.reanimate/

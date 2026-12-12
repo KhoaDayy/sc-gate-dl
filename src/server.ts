@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import type { SoundcloudTrack } from 'soundcloud.ts';
 import { apiPortFromEnv } from './apiPort';
 import { hasZipSignature, resolveDownloadedAudio } from './archiveAudio';
@@ -8,20 +8,38 @@ import { AudioProcessor, outputBitrateFromEnv } from './audioProcessor';
 import { BackyardmixDownloader } from './backyardmix';
 import type { BandcampGateOptions } from './bandcampGate';
 import { isXvfbSupported } from './browserLaunch';
+import { openFolderCommand } from './cliReport';
 import { attachmentContentDisposition } from './contentDisposition';
+import {
+	desktopModeFromEnv,
+	isDesktopRequestAllowed,
+	libraryFileName,
+	revealFileCommand,
+} from './desktopGuard';
 import { DirectDownloader } from './directDownload';
 import { cleanupCancelledDownloadArtifacts } from './downloadCleanup';
 import { DownloadgaterDownloader } from './downloadgater';
+import {
+	DownloadHistory,
+	type HistoryEntry,
+	historyEnabledFromEnv,
+} from './downloadHistory';
 import { renameDownloadFileExclusive } from './downloadRename';
 import {
 	deleteAfterDownloadEnabled,
 	streamWithSuccessfulDownloadCleanup,
 } from './downloadRetention';
 import { DroploudDownloader } from './droploud';
-import { resolveGateIdentityEnv } from './envFile';
+import { resolveGateIdentityEnv, setEnvValues } from './envFile';
 import { FangateDownloader } from './fangate';
 import { findFirefox, firefoxDisabled } from './firefoxLogin';
 import { GaterushDownloader } from './gaterush';
+import {
+	checkSoundcloudLogin,
+	checkSpotifyCookies,
+	type LoginProvider,
+	runGuidedLogin,
+} from './guidedLogin';
 import { HypedditDownloader } from './hypeddit';
 import { HypedditHttpDownloader } from './hypedditHttp';
 import {
@@ -34,7 +52,13 @@ import { jobStore } from './jobStore';
 import { libraryDirFromEnv, moveIntoLibrary } from './libraryDestination';
 import { MypresskitDownloader } from './mypresskit';
 import { PumpyoursoundDownloader } from './pumpyoursound';
-import { parseArtworkUrl, parseSearchQuery, searchSoundcloud } from './search';
+import {
+	isSoundcloudPlaylistUrl,
+	parseArtworkUrl,
+	parseSearchQuery,
+	searchSoundcloud,
+	toPlaylistResponse,
+} from './search';
 import {
 	isAllowedCorsOrigin,
 	isForbiddenCrossOriginRequest,
@@ -103,7 +127,12 @@ const BROWSER_VIEW_URL = getOptionalEnv('BROWSER_VIEW_URL');
 const DELETE_AFTER_DOWNLOAD = deleteAfterDownloadEnabled(
 	process.env.SC_GATE_DL_DELETE_AFTER_DOWNLOAD,
 );
-const LIBRARY_DIR = libraryDirFromEnv();
+/** Changes when the desktop app's settings pick another folder. */
+let libraryDir = libraryDirFromEnv();
+const DESKTOP = desktopModeFromEnv();
+const downloadHistory = new DownloadHistory();
+/** Changes when the desktop app's settings turn history off or on. */
+let keepHistory = historyEnabledFromEnv();
 const API_PORT = apiPortFromEnv();
 const serverVersion = createVersionChecker();
 // Start the first check now, so the Web UI's first request rarely waits for it.
@@ -112,8 +141,24 @@ void serverVersion();
 const REVIEW_TAGS = reviewTagsFromEnv();
 /** Initialize logins runs one at a time; see its route. */
 let loginsInitializing = false;
+/** The desktop app's sign-in: which provider is open, and how the last one ended. */
+let signingIn: LoginProvider | null = null;
+let lastSignIn: {
+	provider: LoginProvider;
+	ok: boolean;
+	message: string;
+} | null = null;
 
-const soundcloudClient = new SoundcloudClient();
+/** When an app window last asked for the queue; the launcher reads it. */
+let lastPageSeen = Date.now();
+
+/** Replaced after a sign-in, so new tokens are used without a restart. */
+/** The last checked login states, answered while a sign-in is open. */
+let loginStates: {
+	soundcloud: Awaited<ReturnType<typeof checkSoundcloudLogin>>;
+	spotify: Awaited<ReturnType<typeof checkSpotifyCookies>>;
+} | null = null;
+let soundcloudClient = new SoundcloudClient();
 const audioProcessor = new AudioProcessor(
 	ffmpegBin,
 	ffprobeBin,
@@ -259,7 +304,9 @@ async function finishUnattendedJob(
 			jobStore.updateProgress(job.id, 'ready', 'File ready', 100);
 			return;
 		}
-		if (!LIBRARY_DIR) {
+		// Keep one folder for this job even if settings change meanwhile.
+		const targetDir = libraryDir;
+		if (!targetDir) {
 			throw new Error('SC_GATE_DL_LIBRARY_DIR is not set');
 		}
 		jobStore.updateProgress(
@@ -270,14 +317,15 @@ async function finishUnattendedJob(
 		);
 		const libraryFilename = await moveIntoLibrary(
 			join('./downloads', filename),
-			LIBRARY_DIR,
+			targetDir,
 		);
 		if (jobStore.isCancelled(job.id)) {
-			await rm(join(LIBRARY_DIR, libraryFilename), { force: true });
+			await rm(join(targetDir, libraryFilename), { force: true });
 			throw new Error('Download cancelled');
 		}
 		jobStore.update(job.id, {
 			libraryFilename,
+			libraryDir: targetDir,
 			outputFilename: null,
 			downloadFilename: null,
 		});
@@ -989,6 +1037,94 @@ async function setJobGateUrl(
 	}
 }
 
+function historyEntry(job: Job): HistoryEntry | null {
+	const stage = job.progress.stage;
+	if (stage !== 'ready' && stage !== 'error' && stage !== 'cancelled') {
+		return null;
+	}
+	return {
+		id: job.id,
+		soundcloudUrl: job.soundcloudUrl,
+		title: job.track?.title ?? null,
+		artist: job.defaultMetadata?.artist ?? job.track?.user.username ?? null,
+		artworkUrl: job.track?.artworkUrl ?? null,
+		status: stage,
+		filename: job.libraryFilename,
+		libraryDir: job.libraryDir ?? null,
+		error: stage === 'error' ? (job.error ?? job.progress.message) : null,
+		finishedAt: new Date().toISOString(),
+	};
+}
+
+function currentSettings() {
+	return { libraryDir, bitrate: audioProcessor.bitrate, keepHistory };
+}
+
+if (DESKTOP) {
+	jobStore.onFinish((job) => {
+		if (!keepHistory) return;
+		const entry = historyEntry(job);
+		if (!entry) return;
+		downloadHistory.add(entry).catch((error) => {
+			console.error('Could not save download history:', error);
+		});
+	});
+}
+
+/** What the desktop queue shows for a library job. */
+function queueItem(job: Job) {
+	return {
+		id: job.id,
+		soundcloudUrl: job.soundcloudUrl,
+		title: job.track?.title ?? null,
+		artist: job.defaultMetadata?.artist ?? job.track?.user.username ?? null,
+		artworkUrl: job.track?.artworkUrl ?? null,
+		gateUrl: job.gateUrl,
+		stage: job.progress.stage,
+		message: job.progress.message,
+		percent: job.progress.percent,
+		error: job.error ?? null,
+		filename: job.libraryFilename,
+		libraryDir: job.libraryDir ?? null,
+		createdAt: job.createdAt.toISOString(),
+	};
+}
+
+/**
+ * Desktop-only routes: off unless `SC_GATE_DL_DESKTOP=1`, and then only for
+ * this computer and the app's own pages.
+ */
+function desktopRoute<R extends Request>(
+	handler: (req: R) => Response | Promise<Response>,
+): (req: R) => Response | Promise<Response> {
+	return (req) => {
+		if (!DESKTOP) {
+			return jsonResponse(
+				{ error: 'Only available in the desktop app (bun run app)' },
+				{ status: 404 },
+			);
+		}
+		const address = server.requestIP(req)?.address ?? null;
+		if (!isDesktopRequestAllowed(req.headers.get('Origin'), address)) {
+			return jsonResponse({ error: 'Not allowed' }, { status: 403 });
+		}
+		return handler(req);
+	};
+}
+
+function runDetached(command: string[], verbatim = false): void {
+	try {
+		Bun.spawn(command, {
+			stdout: 'ignore',
+			stderr: 'ignore',
+			// Explorer reads /select,"path" itself and misreads Bun's own quoting.
+			windowsVerbatimArguments: verbatim,
+		}).unref();
+	} catch (error) {
+		console.error(`Could not run ${command[0]}:`, error);
+	}
+}
+
 const server = Bun.serve({
 	port: API_PORT,
 	// Increase idle timeout for long-running operations (browser automation, downloads)
@@ -1011,12 +1147,212 @@ const server = Bun.serve({
 				browserModes: availableBrowserModes,
 				browserViewUrl: BROWSER_VIEW_URL ?? null,
 				search: true,
-				libraryDestination: LIBRARY_DIR !== null,
+				libraryDestination: libraryDir !== null,
+				desktop: DESKTOP,
 				reviewTags: REVIEW_TAGS,
 				signInWarning:
 					firefoxDisabled() || findFirefox() ? null : FIREFOX_MISSING_WARNING,
 			}),
 		'/api/version': async () => jsonResponse(await serverVersion()),
+
+		'/api/page-seen': {
+			GET: desktopRoute(() =>
+				jsonResponse({ secondsAgo: (Date.now() - lastPageSeen) / 1000 }),
+			),
+		},
+
+		'/api/jobs': {
+			GET: desktopRoute(() => {
+				lastPageSeen = Date.now();
+				return jsonResponse({
+					jobs: jobStore
+						.list()
+						.filter((job) => job.destination === 'library')
+						.map(queueItem),
+				});
+			}),
+		},
+
+		'/api/playlist': {
+			GET: desktopRoute(async (req) => {
+				const requested = new URL(req.url).searchParams.get('url')?.trim();
+				if (!requested || validateSoundcloudUrl(requested) !== true) {
+					return jsonResponse(
+						{ error: 'url must be a SoundCloud playlist link' },
+						{ status: 400 },
+					);
+				}
+				try {
+					const url = await resolveSoundcloudUrl(requested);
+					if (!isSoundcloudPlaylistUrl(url)) {
+						return jsonResponse(
+							{
+								error:
+									'Not a playlist or album link (expected soundcloud.com/artist/sets/name)',
+							},
+							{ status: 400 },
+						);
+					}
+					return jsonResponse(
+						toPlaylistResponse(await soundcloudClient.getPlaylist(url)),
+					);
+				} catch (error) {
+					return jsonResponse(
+						{
+							error: `Could not load the playlist: ${error instanceof Error ? error.message : 'Unknown error'}`,
+						},
+						{ status: 502 },
+					);
+				}
+			}),
+		},
+
+		'/api/history': {
+			GET: desktopRoute(async () =>
+				jsonResponse({ entries: await downloadHistory.list() }),
+			),
+			DELETE: desktopRoute(async (req) => {
+				const id = new URL(req.url).searchParams.get('id') ?? undefined;
+				await downloadHistory.remove(id);
+				return jsonResponse({ success: true });
+			}),
+		},
+
+		'/api/settings': {
+			GET: desktopRoute(() => jsonResponse(currentSettings())),
+			PUT: desktopRoute(async (req) => {
+				const body = await readJsonObject(req);
+				if (body instanceof Response) return body;
+				if (body.keepHistory !== undefined) {
+					if (typeof body.keepHistory !== 'boolean') {
+						return jsonResponse(
+							{ error: 'keepHistory must be true or false' },
+							{ status: 400 },
+						);
+					}
+					const value = body.keepHistory ? '1' : '0';
+					try {
+						await setEnvValues('.env', { SC_GATE_DL_KEEP_HISTORY: value });
+					} catch (error) {
+						return jsonResponse(
+							{
+								error: `Could not save the history setting: ${error instanceof Error ? error.message : 'Unknown error'}`,
+							},
+							{ status: 500 },
+						);
+					}
+					keepHistory = body.keepHistory;
+					process.env.SC_GATE_DL_KEEP_HISTORY = value;
+				}
+				if (body.bitrate !== undefined) {
+					let kbps: number;
+					try {
+						kbps = outputBitrateFromEnv(String(body.bitrate));
+					} catch (error) {
+						return jsonResponse(
+							{ error: error instanceof Error ? error.message : 'Bad bitrate' },
+							{ status: 400 },
+						);
+					}
+					try {
+						await setEnvValues('.env', { SC_GATE_DL_BITRATE: String(kbps) });
+					} catch (error) {
+						return jsonResponse(
+							{
+								error: `Could not save the bitrate: ${error instanceof Error ? error.message : 'Unknown error'}`,
+							},
+							{ status: 500 },
+						);
+					}
+					audioProcessor.setBitrate(kbps);
+					process.env.SC_GATE_DL_BITRATE = String(kbps);
+				}
+				if (body.libraryDir === undefined) {
+					return jsonResponse(currentSettings());
+				}
+				const requested =
+					typeof body.libraryDir === 'string' ? body.libraryDir.trim() : '';
+				if (!requested) {
+					return jsonResponse(
+						{ error: 'libraryDir must be a folder path' },
+						{ status: 400 },
+					);
+				}
+				const dir = resolve(requested);
+				try {
+					await mkdir(dir, { recursive: true });
+					await setEnvValues('.env', { SC_GATE_DL_LIBRARY_DIR: dir });
+				} catch (error) {
+					return jsonResponse(
+						{
+							error: `Could not use that folder: ${error instanceof Error ? error.message : 'Unknown error'}`,
+						},
+						{ status: 400 },
+					);
+				}
+				libraryDir = dir;
+				process.env.SC_GATE_DL_LIBRARY_DIR = dir;
+				return jsonResponse(currentSettings());
+			}),
+		},
+
+		// The desktop launcher stops the server this way, so it closes its browsers.
+		'/api/shutdown': {
+			POST: desktopRoute(() => {
+				setTimeout(() => void shutdown('desktop app closed'), 50);
+				return jsonResponse({ success: true });
+			}),
+		},
+
+		// Shows a saved track, or the library folder, in the file manager.
+		'/api/open': {
+			POST: desktopRoute(async (req) => {
+				const body = await readJsonObject(req);
+				if (body instanceof Response) return body;
+				if (body.filename === undefined) {
+					if (!libraryDir) {
+						return jsonResponse(
+							{ error: 'No library folder is set' },
+							{ status: 400 },
+						);
+					}
+					await mkdir(libraryDir, { recursive: true });
+					runDetached(openFolderCommand(libraryDir));
+					return jsonResponse({ success: true });
+				}
+				const filename = libraryFileName(body.filename);
+				// Only folders this app saved into: the current one, a queued job's
+				// or a history entry's.
+				const known = new Set(
+					[
+						libraryDir,
+						...jobStore.list().map((job) => job.libraryDir),
+						...(await downloadHistory.list()).map((e) => e.libraryDir),
+					].filter((dir): dir is string => Boolean(dir)),
+				);
+				const dir =
+					typeof body.libraryDir === 'string' && known.has(body.libraryDir)
+						? body.libraryDir
+						: libraryDir;
+				if (!filename || !dir) {
+					return jsonResponse(
+						{ error: 'filename must be a file in the library folder' },
+						{ status: 400 },
+					);
+				}
+				const path = join(dir, filename);
+				try {
+					await stat(path);
+				} catch {
+					return jsonResponse(
+						{ error: 'That file is no longer in the library folder' },
+						{ status: 404 },
+					);
+				}
+				runDetached(revealFileCommand(path), process.platform === 'win32');
+				return jsonResponse({ success: true });
+			}),
+		},
 
 		'/api/search': {
 			GET: async (req) => {
@@ -1096,11 +1432,85 @@ const server = Bun.serve({
 			},
 		},
 
+		'/api/logins': {
+			GET: desktopRoute(async () => {
+				// While a sign-in is open the app polls; keep SoundCloud out of it.
+				if (!signingIn || !loginStates) {
+					const [soundcloud, spotify] = await Promise.all([
+						checkSoundcloudLogin(),
+						checkSpotifyCookies(),
+					]);
+					loginStates = { soundcloud, spotify };
+				}
+				return jsonResponse({
+					...loginStates,
+					signingIn,
+					last: lastSignIn,
+					warning:
+						firefoxDisabled() || findFirefox() ? null : FIREFOX_MISSING_WARNING,
+				});
+			}),
+		},
+
+		'/api/logins/:provider': {
+			// Starts a sign-in in a visible browser and answers at once; the app
+			// polls GET /api/logins, since a sign-in can outlast a request.
+			POST: desktopRoute(async (req) => {
+				const provider = req.params.provider;
+				if (provider !== 'soundcloud' && provider !== 'spotify') {
+					return jsonResponse({ error: 'Unknown account' }, { status: 404 });
+				}
+				if (signingIn || loginsInitializing) {
+					return jsonResponse(
+						{ error: 'Finish the sign-in that is already open first.' },
+						{ status: 409 },
+					);
+				}
+				signingIn = provider;
+				lastSignIn = null;
+				const lines: string[] = [];
+				void runGuidedLogin([provider], {
+					log: (line) => {
+						lines.push(line);
+						console.log(line);
+					},
+				})
+					.then((done) => {
+						const ok = done.includes(provider);
+						if (ok && provider === 'soundcloud') {
+							soundcloudClient = new SoundcloudClient();
+						}
+						const failed = lines.findLast((line) =>
+							/ login failed: /.test(line),
+						);
+						lastSignIn = {
+							provider,
+							ok,
+							message: ok
+								? 'Signed in'
+								: (failed?.replace(/^\w+ login failed: /, '') ??
+									'The sign-in did not finish.'),
+						};
+					})
+					.catch((error) => {
+						lastSignIn = {
+							provider,
+							ok: false,
+							message: error instanceof Error ? error.message : String(error),
+						};
+					})
+					.finally(() => {
+						signingIn = null;
+					});
+				return jsonResponse({ started: true }, { status: 202 });
+			}),
+		},
+
 		'/api/logins/initialize': {
 			POST: async () => {
 				// A second browser on the same profile cannot start while the
 				// first sign-in still runs.
-				if (loginsInitializing) {
+				if (loginsInitializing || signingIn) {
 					return jsonResponse(
 						{
 							error:
@@ -1199,7 +1609,7 @@ const server = Bun.serve({
 							{ status: 400 },
 						);
 					}
-					if (destination === 'library' && !LIBRARY_DIR) {
+					if (destination === 'library' && !libraryDir) {
 						return jsonResponse(
 							{
 								error:

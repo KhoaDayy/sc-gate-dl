@@ -114,8 +114,17 @@ export class AudioProcessor {
 		private readonly ffmpegBin: string,
 		private readonly ffprobeBin: string,
 		/** MP3/AAC bitrate for lossless sources, from `SC_GATE_DL_BITRATE`. */
-		private readonly bitrateKbps = 320,
+		private bitrateKbps = 320,
 	) {}
+
+	/** MP3/AAC bitrate for lossless sources from now on (the desktop app's settings). */
+	setBitrate(kbps: number): void {
+		this.bitrateKbps = kbps;
+	}
+
+	get bitrate(): number {
+		return this.bitrateKbps;
+	}
 
 	/** Run a binary with argv (no shell); throws on non-zero exit. */
 	private async run(

@@ -196,6 +196,14 @@ export class SoundcloudClient {
 		);
 	}
 
+	/** A playlist or album with every track's details fetched. */
+	async getPlaylist(url: string) {
+		await this.refreshLogin();
+		return this.readQueue.run(async () =>
+			this.soundcloud.playlists.fetch(await this.soundcloud.playlists.get(url)),
+		);
+	}
+
 	/**
 	 * Search is public, so it sends only the client ID. SoundCloud rejects the
 	 * whole request with 401 when the account token has expired.

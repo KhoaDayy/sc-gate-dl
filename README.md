@@ -1,33 +1,115 @@
-<h1><img src="webui/public/favicon.svg" alt="" width="40" height="40" align="left">sc-gate-dl</h1>
+<div align="center">
 
-sc-gate-dl downloads SoundCloud tracks that sit behind a download gate and tags them with the track's SoundCloud metadata and artwork. You give it a SoundCloud link, and it finds the gate, unlocks it, and saves the file. It works from the command line, from a Web UI, and from a userscript on soundcloud.com.
+<img src="webui/public/favicon.svg" alt="" height="64" />
 
-Supported sources: Hypeddit, Droploud, GateRush, DownloadGater, StillHype, PumpYourSound, MyPressKit, Fangate, Backyard Mix, Bandcamp, and direct file links.
+# sc-gate-dl
 
-## ✨ Features
+**Download SoundCloud tracks that sit behind a download gate, tagged and ready to play.**
 
-- 🎵 Unlocks Hypeddit, Droploud, GateRush, DownloadGater, StillHype, PumpYourSound, MyPressKit, Fangate and Backyard Mix gates, and downloads Bandcamp releases and direct file links such as Dropbox and Google Drive links.
-- 🔄 Uses creator-enabled SoundCloud downloads directly, or finds the gate in the purchase link, track description, or SoundCloud's Free download box.
-- ⚡ Skips the browser for gates that are only checked in the browser, which covers most Hypeddit gates and makes them much faster.
-- 🎧 Unpacks ZIP downloads, prefers the lossless file, and converts it to MP3, M4A/AAC or FLAC.
-- 🏷️ Tags MP3, M4A and FLAC files with SoundCloud's metadata and artwork, and lets you correct the tags before saving.
-- 🧹 Can undo the gate actions on your SoundCloud account afterwards (unfollow, unlike, delete comments and reposts).
-- 🔎 Web UI with SoundCloud search.
-- 🧩 Userscript that adds a download button next to SoundCloud's buy links and opens the Web UI in a floating panel.
-- 🔌 HTTP API for other clients, such as [Nevumi](https://github.com/D3SOX/Nevumi).
+![Bun](https://img.shields.io/badge/runtime-Bun-f4f2ee?style=flat-square&logo=bun&logoColor=1c1b19)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-1c1b19?style=flat-square)](LICENSE)
 
-## 🚀 Getting started
+[Features](#features) • [Getting started](#getting-started) • [Desktop app](#desktop-app) • [Other ways to use it](#other-ways-to-use-it) • [Documentation](#documentation)
 
-sc-gate-dl needs [Bun](https://bun.sh), ffmpeg, unzip and yt-dlp, and a throwaway SoundCloud account. [Installation](docs/installation.md) lists everything and walks through the setup.
+![The desktop app: one link bar in the middle of the page](docs/images/desktop-launch.jpg)
+
+</div>
+
+Paste a SoundCloud link and sc-gate-dl finds the gate behind its free download, unlocks it, converts the file and tags it with the track's SoundCloud metadata and artwork. It runs as a desktop app, a command line tool, a Web UI, or a userscript on soundcloud.com.
+
+This is a fork of [D3SOX/sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) with a redesigned desktop app.
+
+Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillHype, PumpYourSound, MyPressKit, Fangate, Backyard Mix, Bandcamp, and direct file links such as Dropbox and Google Drive.
+
+## Features
+
+**Downloads**
+
+- Uses a creator-enabled SoundCloud download when there is one. Otherwise it finds the gate in the purchase link, the track description or SoundCloud's Free download box.
+- Skips the browser for gates that are only checked in the browser. This covers most Hypeddit gates and makes them much faster.
+- Unpacks ZIP downloads, prefers the lossless file, and converts it to MP3, M4A/AAC or FLAC at the bitrate you pick.
+- Tags MP3, M4A and FLAC files with SoundCloud's title, artist, album, genre and artwork, after cleaning promo text like `[FREE DL]` out of them.
+
+**Desktop app**
+
+- One link bar: paste track or playlist links and press Enter. Each track downloads by itself into your library folder.
+- Pick a playlist's tracks from a list, or swipe through them as cards.
+- Check each download's tags before it is saved, with the promo text already cleaned up and an undo.
+- A status island at the top follows your downloads from every section.
+- History of every download, with search, *Show in folder* and *Try again*.
+- Sign in to SoundCloud and Spotify from Settings. No restart needed.
+- Undo what the gates did on your SoundCloud account (follows, likes, comments, reposts) with one held button.
+
+**Everywhere else**
+
+- A CLI for single tracks, lists of tracks, scripts and agents (`--json`, `--dry-run`).
+- A Web UI with SoundCloud search, and an HTTP API for other clients such as [Nevumi](https://github.com/D3SOX/Nevumi).
+- A userscript that adds a download button next to SoundCloud's buy links.
+
+## Getting started
+
+You need [Bun](https://bun.sh), [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`, and a SoundCloud account. [Firefox](https://www.mozilla.org/firefox/) is recommended for signing in. [Installation](docs/installation.md) lists every requirement.
+
+> [!WARNING]
+> Use a throwaway SoundCloud account, and a throwaway Spotify account if you add one. Most gates make you repost, like, follow or comment, and some Spotify gates follow artists or save music to your library.
 
 ```bash
-git clone https://github.com/D3SOX/sc-gate-dl
+git clone https://github.com/KhoaDayy/sc-gate-dl
 cd sc-gate-dl
 bun install
-cp .env.example .env
-bun start --login
+cp .env.example .env   # set SC_COMMENT, and GATE_NAME and GATE_EMAIL if you like
+bun start --login      # sign in to SoundCloud and Spotify once
 ```
 
-## 📚 Documentation
+Then open the desktop app:
 
-The [documentation](docs/README.md) covers installation, usage, configuration, how sc-gate-dl works, running it on a server, and the HTTP API, with the order to read them in.
+```bash
+bun run app
+```
+
+On Windows, `bun run app:shortcut` adds an **sc-gate-dl** shortcut to your desktop.
+
+> [!NOTE]
+> The first `bun run app` installs and builds the Web UI, which takes a minute. After a `git pull`, run it again: it rebuilds what changed and replaces an older copy of the app that is still running.
+
+## Desktop app
+
+The app opens in its own window. Downloads are saved to `Music/sc-gate-dl` in your home folder until you pick another folder in Settings.
+
+![Adding a link: the bar in the middle rides up and the download rises in under it](docs/images/desktop-add-motion.jpg)
+
+| | |
+| --- | --- |
+| ![A download waiting for its tags](docs/images/desktop-tags.jpg) | ![Accounts in Settings](docs/images/desktop-accounts.jpg) |
+| **Checking tags.** The promo text is already gone. *Undo cleanup* puts it back, *Save* writes the tags and moves the file into your library. Turn **Check tags before saving** off in Settings to skip this step. | **Accounts.** Each account shows whether it is signed in. *Sign in* opens a browser window on your computer, and the app uses the new login as soon as you finish. |
+| ![A playlist's tracks as cards](docs/images/desktop-playlist-cards.jpg) | ![History](docs/images/desktop-history.jpg) |
+| **Playlists.** A playlist link on its own opens its tracks. Tick them in a list, or swipe right to add and left to skip. | **History.** Every saved or failed download. Show a file in its folder, copy its SoundCloud link, or try it again. |
+
+The sidebar starts folded to icons. Its search icon takes you to the link bar, and **Ctrl+K** opens SoundCloud search. [Desktop app](docs/desktop.md) covers every section and setting.
+
+## Other ways to use it
+
+```bash
+bun start https://soundcloud.com/artist/track   # one track from the command line
+bun start -i tracks.txt -f flac -o ~/Music      # a list of tracks, as FLAC, into a folder
+bun start                                       # the interactive menu
+bun run serve                                   # the Web UI and API, for a browser or another machine
+```
+
+The [userscript](docs/usage.md#-userscript) adds a download icon next to the store and buy links on soundcloud.com. It opens the Web UI in a floating panel and queues the tracks you click.
+
+> [!TIP]
+> Running sc-gate-dl on a home server? [Running on a server](docs/server.md) sets up a remote browser view for captchas and sign-ins, and access over Tailscale.
+
+## Documentation
+
+| Page | Read it when |
+| --- | --- |
+| [Installation](docs/installation.md) | You set up sc-gate-dl: requirements, accounts, the `.env` file and signing in. |
+| [Desktop app](docs/desktop.md) | You use the app: downloads, playlists, tags, history, settings and accounts. |
+| [Usage](docs/usage.md) | You use the CLI, the Web UI or the userscript. |
+| [Configuration](docs/configuration.md) | You change the format, the folder or a proxy, or look up an `.env` variable. |
+| [How it works](docs/how-it-works.md) | You want to know how gates are found, unlocked, converted and tagged. |
+| [Running on a server](docs/server.md) | You run sc-gate-dl on another machine. |
+| [HTTP API](docs/api.md) | You write a client for the API. |

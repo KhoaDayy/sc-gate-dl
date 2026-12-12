@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import type { SoundcloudTrack } from 'soundcloud.ts';
+import type { SoundcloudPlaylist, SoundcloudTrack } from 'soundcloud.ts';
 import {
+	isSoundcloudPlaylistUrl,
 	isSoundcloudTrackUrl,
 	MAX_SEARCH_LIMIT,
 	parseArtworkUrl,
 	parseSearchQuery,
 	searchSoundcloud,
+	toPlaylistResponse,
 	toSearchResponse,
 	toSearchResult,
 } from './search';
@@ -246,5 +248,36 @@ describe('parseArtworkUrl', () => {
 		]) {
 			expect(parseArtworkUrl(url)).toBeNull();
 		}
+	});
+});
+
+describe('isSoundcloudPlaylistUrl', () => {
+	test.each([
+		['https://soundcloud.com/artist/sets/mix', true],
+		['https://soundcloud.com/artist/sets/mix/s-abc', true],
+		['https://soundcloud.com/artist/sets', false],
+		['https://soundcloud.com/artist/track', false],
+		['https://soundcloud.com/artist/sets/mix/other', false],
+	])('%s → %p', (url, expected) => {
+		expect(isSoundcloudPlaylistUrl(url)).toBe(expected);
+	});
+});
+
+describe('toPlaylistResponse', () => {
+	test('maps tracks and leaves out ones without details', () => {
+		const playlist = {
+			title: 'Mix',
+			permalink_url: 'https://soundcloud.com/artist/sets/mix',
+			artwork_url: null,
+			user: { username: 'owner' },
+			tracks: [track(), { id: 7 }, track({ id: 43, title: 'Two' })],
+		} as unknown as SoundcloudPlaylist;
+		const response = toPlaylistResponse(playlist);
+		expect(response.title).toBe('Mix');
+		expect(response.uploader).toBe('owner');
+		expect(response.artworkUrl).toBe(
+			'https://i1.sndcdn.com/artworks-abc-t500x500.jpg',
+		);
+		expect(response.tracks.map((t) => t.id)).toEqual([42, 43]);
 	});
 });
