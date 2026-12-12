@@ -190,12 +190,30 @@ export default function DesktopShell() {
 	const [browserModes, setBrowserModes] = useState<string[]>([]);
 
 	useEffect(() => {
-		api<{ desktop?: boolean; browserModes?: string[] }>('/api/capabilities')
-			.then((capabilities) => {
-				setDesktop(capabilities.desktop === true);
-				setBrowserModes(capabilities.browserModes ?? []);
-			})
-			.catch(() => setDesktop(false));
+		let live = true;
+		// The server may still be starting, or restarting after a crash: keep
+		// asking for a while instead of falling back to the Web UI at once.
+		const ask = async () => {
+			for (let tries = 0; tries < 40 && live; tries++) {
+				try {
+					const capabilities = await api<{
+						desktop?: boolean;
+						browserModes?: string[];
+					}>('/api/capabilities');
+					if (!live) return;
+					setDesktop(capabilities.desktop === true);
+					setBrowserModes(capabilities.browserModes ?? []);
+					return;
+				} catch {
+					await new Promise((done) => setTimeout(done, 500));
+				}
+			}
+			if (live) setDesktop(false);
+		};
+		void ask();
+		return () => {
+			live = false;
+		};
 	}, []);
 
 	// Wait for the answer, so the desktop app never mounts the Web UI twice.
