@@ -130,15 +130,7 @@ export async function writeFirefoxCookies(
 			throw new Error('Firefox did not create its cookie database.');
 		}
 		const warmup = Bun.spawn(
-			[
-				firefox,
-				'--new-instance',
-				'--no-remote',
-				'--headless',
-				'--profile',
-				profileDir,
-				'about:blank',
-			],
+			firefoxCommand(firefox, profileDir, ['--headless', 'about:blank']),
 			{ stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
 		);
 		const deadline = Date.now() + 30_000;
@@ -374,10 +366,11 @@ export async function signInWithFirefox<T>(
 	const profile = await createFirefoxProfile(profileRoot);
 	let firefoxProcess: ReturnType<typeof Bun.spawn> | null = null;
 	try {
-		firefoxProcess = Bun.spawn(
-			[firefox, '--new-instance', '--no-remote', '--profile', profile, url],
-			{ stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' },
-		);
+		firefoxProcess = Bun.spawn(firefoxCommand(firefox, profile, [url]), {
+			stdin: 'ignore',
+			stdout: 'ignore',
+			stderr: 'ignore',
+		});
 		const deadline = Date.now() + timeoutMs;
 		const focusUntil = Date.now() + FOCUS_WINDOW_MS;
 		let focused = false;
@@ -413,6 +406,29 @@ export async function signInWithFirefox<T>(
 	}
 }
 
+/**
+ * The command that starts Firefox on its own profile. On Windows, firefox.exe
+ * is a launcher that starts the browser and exits at once; without
+ * `--wait-for-browser` the sign-in took that for Firefox closing, gave up
+ * while the window was still open, and threw the profile away.
+ */
+export function firefoxCommand(
+	firefox: string,
+	profile: string,
+	args: string[],
+	platform: NodeJS.Platform = process.platform,
+): string[] {
+	return [
+		firefox,
+		'--new-instance',
+		'--no-remote',
+		...(platform === 'win32' ? ['--wait-for-browser'] : []),
+		'--profile',
+		profile,
+		...args,
+	];
+}
+
 /** A process killed by a signal, such as a crash, has no exit code. */
 export function hasExited(process: ReturnType<typeof Bun.spawn>): boolean {
 	return process.exitCode !== null || process.signalCode !== null;
@@ -420,9 +436,16 @@ export function hasExited(process: ReturnType<typeof Bun.spawn>): boolean {
 
 export async function stopFirefox(
 	firefoxProcess: ReturnType<typeof Bun.spawn>,
+	platform: NodeJS.Platform = process.platform,
+	killTree: (pid: number) => void = taskkillTree,
 ): Promise<void> {
 	if (hasExited(firefoxProcess)) return;
-	firefoxProcess.kill('SIGTERM');
+	if (platform === 'win32') {
+		// Killing the launcher leaves the browser it started running.
+		killTree(firefoxProcess.pid);
+	} else {
+		firefoxProcess.kill('SIGTERM');
+	}
 	const stopped = await Promise.race([
 		firefoxProcess.exited.then(() => true),
 		timeout(10_000).then(() => false),
@@ -431,4 +454,12 @@ export async function stopFirefox(
 		firefoxProcess.kill('SIGKILL');
 		await firefoxProcess.exited;
 	}
+}
+
+/** Ends a Windows process and every process it started. */
+function taskkillTree(pid: number): void {
+	Bun.spawnSync(['taskkill', '/PID', String(pid), '/T', '/F'], {
+		stdout: 'ignore',
+		stderr: 'ignore',
+	});
 }

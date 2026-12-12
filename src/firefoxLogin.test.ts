@@ -16,11 +16,13 @@ import {
 	fetchProxy,
 	fetchSoundcloudClientId,
 	findFirefox,
+	firefoxCommand,
 	firefoxProfileRoot,
 	installedWindowsFirefox,
 	readFirefoxCookies,
 	signInWithFirefox,
 	soundcloudClientIdFromPage,
+	stopFirefox,
 } from './firefoxLogin';
 
 const MOZ_COOKIES = `CREATE TABLE moz_cookies (
@@ -341,4 +343,41 @@ test('the client id lookup uses an HTTP proxy but not a SOCKS one', () => {
 		undefined,
 	);
 	expect(fetchProxy({})).toBe(undefined);
+});
+
+test('on Windows Firefox runs until the browser closes, not just its launcher', () => {
+	expect(
+		firefoxCommand('firefox.exe', 'C:\\p', ['https://x'], 'win32'),
+	).toEqual([
+		'firefox.exe',
+		'--new-instance',
+		'--no-remote',
+		'--wait-for-browser',
+		'--profile',
+		'C:\\p',
+		'https://x',
+	]);
+	expect(firefoxCommand('firefox', '/p', ['https://x'], 'linux')).toEqual([
+		'firefox',
+		'--new-instance',
+		'--no-remote',
+		'--profile',
+		'/p',
+		'https://x',
+	]);
+});
+
+test('on Windows stopping Firefox ends the browser the launcher started', async () => {
+	const launcher = Bun.spawn([
+		process.execPath,
+		'-e',
+		'setTimeout(() => {}, 30_000)',
+	]);
+	const killed: number[] = [];
+	await stopFirefox(launcher, 'win32', (pid) => {
+		killed.push(pid);
+		launcher.kill();
+	});
+	expect(killed).toEqual([launcher.pid]);
+	expect(launcher.killed).toBe(true);
 });
