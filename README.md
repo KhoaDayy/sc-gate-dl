@@ -18,6 +18,8 @@
 
 Paste a SoundCloud link and sc-gate-dl finds the gate behind its free download, unlocks it, converts the file and tags it with the track's SoundCloud metadata and artwork. It runs as a desktop app, a command line tool, a Web UI, or a userscript on soundcloud.com.
 
+This is a fork of [D3SOX/sc-gate-dl](https://github.com/D3SOX/sc-gate-dl) with a redesigned desktop app.
+
 Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillHype, PumpYourSound, MyPressKit, Fangate, Backyard Mix, Bandcamp, and direct file links such as Dropbox and Google Drive.
 
 ## Features
@@ -53,7 +55,7 @@ You need [Bun](https://bun.sh), [ffmpeg](https://ffmpeg.org) and [yt-dlp](https:
 > Use a throwaway SoundCloud account, and a throwaway Spotify account if you add one. Most gates make you repost, like, follow or comment, and some Spotify gates follow artists or save music to your library.
 
 ```bash
-git clone https://github.com/D3SOX/sc-gate-dl
+git clone https://github.com/KhoaDayy/sc-gate-dl
 cd sc-gate-dl
 bun install
 cp .env.example .env   # set SC_COMMENT, and GATE_NAME and GATE_EMAIL if you like
