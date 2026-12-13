@@ -6,8 +6,12 @@
  *   newest FFmpeg release series, with shared libraries so the two share
  *   one copy of them.
  * - yt-dlp.exe: the newest yt-dlp release.
+ * - curl-impersonate/: curl-impersonate.exe and the wrapper for its newest
+ *   Chrome target (src/chromeCurl.ts reads the target from its name).
  *
- * Each download is checked against the checksums its release publishes.
+ * FFmpeg and yt-dlp are checked against the checksums their releases
+ * publish. curl-impersonate publishes none, so its version and checksum are
+ * pinned here: to update, change both.
  *
  * Usage: bun run ./tools/fetchTools.ts <dir>
  */
@@ -18,6 +22,10 @@ import { join, resolve } from 'node:path';
 const FFMPEG_RELEASE =
 	'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest';
 const YT_DLP_REPO = 'https://github.com/yt-dlp/yt-dlp';
+const CURL_IMPERSONATE_REPO = 'https://github.com/lexiforest/curl-impersonate';
+const CURL_IMPERSONATE_VERSION = 'v2.4.2';
+const CURL_IMPERSONATE_SHA256 =
+	'298626c1a8658012e3c33941dca5602a2ea544677f505e349c5777693ea8425c';
 
 async function download(url: string): Promise<Uint8Array> {
 	const response = await fetch(url);
@@ -65,6 +73,26 @@ function checked(
 		throw new Error(`${name}: checksum ${actual}, expected ${expected}`);
 	}
 	return bytes;
+}
+
+/** The wrapper for the newest plain Chrome target, such as curl_chrome154.bat. */
+export function pickChromeWrapper(names: Iterable<string>): string {
+	let best: { name: string; version: number } | undefined;
+	for (const name of names) {
+		const version = Number(name.match(/^curl_chrome(\d+)\.bat$/)?.[1]);
+		if (version > (best?.version ?? 0)) best = { name, version };
+	}
+	if (!best) throw new Error('No Chrome wrapper in curl-impersonate');
+	return best.name;
+}
+
+async function untar(archive: string, into: string): Promise<void> {
+	const proc = Bun.spawn(['tar', '-xzf', archive, '-C', into], {
+		stdout: 'inherit',
+		stderr: 'inherit',
+	});
+	if ((await proc.exited) !== 0)
+		throw new Error(`Could not extract ${archive}`);
 }
 
 async function unzip(zip: string, into: string): Promise<void> {
@@ -130,6 +158,33 @@ export async function fetchTools(dir: string): Promise<void> {
 			),
 		);
 
+		const curlArchive = `curl-impersonate-${CURL_IMPERSONATE_VERSION}.x86_64-win32.tar.gz`;
+		console.log(`Downloading ${curlArchive}...`);
+		const curlArchivePath = join(work, curlArchive);
+		await Bun.write(
+			curlArchivePath,
+			checked(
+				await download(
+					`${CURL_IMPERSONATE_REPO}/releases/download/${CURL_IMPERSONATE_VERSION}/${curlArchive}`,
+				),
+				CURL_IMPERSONATE_SHA256,
+				curlArchive,
+			),
+		);
+		const curlWork = join(work, 'curl-impersonate');
+		await mkdir(curlWork);
+		await untar(curlArchivePath, curlWork);
+		const curlFiles = await readdir(curlWork);
+		const curlDir = join(bin, 'curl-impersonate');
+		await mkdir(curlDir);
+		for (const file of [
+			'curl-impersonate.exe',
+			pickChromeWrapper(curlFiles),
+			...curlFiles.filter((file) => file.startsWith('LICENSE')),
+		]) {
+			await copyFile(join(curlWork, file), join(curlDir, file));
+		}
+
 		await Bun.write(
 			join(bin, 'SOURCES.txt'),
 			`These tools ship with sc-gate-dl. The app uses them from this folder;
@@ -141,6 +196,10 @@ ffmpeg.exe, ffprobe.exe and the DLLs: FFmpeg, LGPL (see FFMPEG-LICENSE.txt).
 
 yt-dlp.exe: the latest yt-dlp release on ${new Date().toISOString().slice(0, 10)}, Unlicense.
   ${YT_DLP_REPO}
+
+curl-impersonate: curl-impersonate ${CURL_IMPERSONATE_VERSION}, MIT and the
+licenses of the libraries it includes (curl-impersonate/LICENSE*).
+  ${CURL_IMPERSONATE_REPO}
 `.replace(/\n/g, '\r\n'),
 		);
 	} finally {

@@ -50,6 +50,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "The bundled $exe did not run" }
             "$exe`: $($out | Select-Object -First 1)"
           }
+          # curl-impersonate runs the way src/chromeCurl.ts starts it, and
+          # verifies certificates against the Windows store.
+          $wrapper = Get-ChildItem "$dir/bin/curl-impersonate/curl_chrome*.bat" | Select-Object -First 1
+          $target = $wrapper.BaseName -replace "^curl_", ""
+          $status = & "$dir/bin/curl-impersonate/curl-impersonate.exe" --compressed --impersonate $target --ca-native -sS -o NUL -w "%{http_code}" https://soundcloud.com/
+          if ($LASTEXITCODE -ne 0) { throw "The bundled curl-impersonate could not reach soundcloud.com" }
+          "curl-impersonate ($target): HTTP $status"
           # Hide any FFmpeg the runner has on PATH, so the server only starts
           # if it finds the bundled copy.
           $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "ffmpeg.exe")) -and -not (Test-Path (Join-Path $_ "ffprobe.exe")) }) -join ";"
@@ -88,7 +95,7 @@ jobs:
           cat electron/dist/latest.yml
           cat electron/dist/win-unpacked/resources/app-update.yml
           # The installer carries the tools the server looks for first.
-          for tool in ffmpeg.exe ffprobe.exe yt-dlp.exe; do
+          for tool in ffmpeg.exe ffprobe.exe yt-dlp.exe curl-impersonate/curl-impersonate.exe; do
             test -f "electron/dist/win-unpacked/resources/server/bin/$tool"
           done
 
