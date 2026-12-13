@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/KhoaDayy/sc-gate-dl/tree/master/docs
+    about: Installation, settings, usage and how gates are handled.
+  - name: Report a security problem
+    url: https://github.com/KhoaDayy/sc-gate-dl/security/advisories/new
+    about: Privately, not in a public issue.
+  - name: Original project (D3SOX/sc-gate-dl)
+    url: https://github.com/D3SOX/sc-gate-dl
+    about: sc-gate-dl by D3SOX, which this project is a fork of.

@@ -1,0 +1,58 @@
+name: Bug report
+description: A download, gate, or part of the app that does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you paste anything, remove tokens, cookies, proxy passwords and your email address: logs can contain them.
+        For a security problem, do not use this form: see [SECURITY.md](https://github.com/KhoaDayy/sc-gate-dl/blob/master/SECURITY.md).
+  - type: dropdown
+    id: surface
+    attributes:
+      label: How do you use sc-gate-dl?
+      options:
+        - Windows app (installer)
+        - Desktop app from source (bun run app)
+        - CLI
+        - Web UI
+        - Userscript
+        - HTTP API
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → Updates shows it in the app. From source, the output of `git rev-parse --short HEAD`.
+      placeholder: v0.2.2
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: SoundCloud link
+      description: The track or playlist that fails, if it is about a download.
+      placeholder: https://soundcloud.com/artist/track
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The lines around the error. The Windows app writes `%APPDATA%\sc-gate-dl\sc-gate-dl.log`; the CLI and server print to the terminal.
+        Remove tokens, cookies, proxies and your email first.
+      render: text

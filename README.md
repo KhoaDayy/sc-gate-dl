@@ -6,11 +6,14 @@
 
 **Download SoundCloud tracks that sit behind a download gate, tagged and ready to play.**
 
+[![Latest release](https://img.shields.io/github/v/release/KhoaDayy/sc-gate-dl?style=flat-square&color=ff6b35)](https://github.com/KhoaDayy/sc-gate-dl/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/KhoaDayy/sc-gate-dl/total?style=flat-square&color=1c1b19)](https://github.com/KhoaDayy/sc-gate-dl/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/KhoaDayy/sc-gate-dl/ci.yml?branch=master&style=flat-square&label=CI)](https://github.com/KhoaDayy/sc-gate-dl/actions/workflows/ci.yml)
 ![Bun](https://img.shields.io/badge/runtime-Bun-f4f2ee?style=flat-square&logo=bun&logoColor=1c1b19)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-1c1b19?style=flat-square)](LICENSE)
 
-[Features](#features) • [Getting started](#getting-started) • [Desktop app](#desktop-app) • [Other ways to use it](#other-ways-to-use-it) • [Documentation](#documentation)
+[Features](#features) • [Getting started](#getting-started) • [Desktop app](#desktop-app) • [Other ways to use it](#other-ways-to-use-it) • [Documentation](#documentation) • [Contributing](#contributing)
 
 ![The desktop app: a link pasted in the bar, the download running through its steps, then the island asking to clean up](docs/images/desktop-download.gif)
 
@@ -123,6 +126,10 @@ The [userscript](docs/usage.md#-userscript) adds a download icon next to the sto
 | [Running on a server](docs/server.md) | You run sc-gate-dl on another machine. |
 | [HTTP API](docs/api.md) | You write a client for the API. |
 | [Releasing](docs/releasing.md) | You publish a new version of the Windows app. |
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, run the checks and open a pull request. Use the [issue forms](https://github.com/KhoaDayy/sc-gate-dl/issues/new/choose) for bugs and ideas, and report security problems privately as [SECURITY.md](SECURITY.md) describes. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Credits
 
