@@ -54,7 +54,7 @@ Supported gates and sources: Hypeddit, Droploud, GateRush, DownloadGater, StillH
 
 ### Windows app
 
-Download `sc-gate-dl-Setup-<version>.exe` from the [latest release](https://github.com/KhoaDayy/sc-gate-dl/releases/latest) and run it. The app has its own window and brings its own browser engine, so it needs neither Edge nor Chrome. You also need [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`.
+Download `sc-gate-dl-Setup-<version>.exe` from the [latest release](https://github.com/KhoaDayy/sc-gate-dl/releases/latest) and run it. The app has its own window and brings its own browser engine, so it needs neither Edge nor Chrome. It also comes with [ffmpeg](https://ffmpeg.org) and [yt-dlp](https://github.com/yt-dlp/yt-dlp), so you install nothing else. A yt-dlp on your `PATH` is used instead of its own, so you can keep yours up to date.
 
 Everything is set up inside the app: **Settings → Accounts** signs in to SoundCloud and Spotify, and **Settings → Gate details** holds your comment, name, email and proxies. Until that is done, Downloads says what is missing. The app keeps `.env`, its logins and its log (`sc-gate-dl.log`) in `%APPDATA%\sc-gate-dl`. The app updates itself: it downloads a new release in the background, shows what changed in **Settings → Updates**, and installs it when you restart it. Your settings and logins stay. (0.2.0 and earlier cannot do this yet: install the next release by hand once.)
 

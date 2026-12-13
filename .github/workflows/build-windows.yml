@@ -35,7 +35,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build the app
-        run: bun run build:app bun-windows-x64
+        run: bun run build:app bun-windows-x64 --bundle-tools
         env:
           SC_GATE_DL_VERSION: ${{ env.TAG }}
 
@@ -43,11 +43,17 @@ jobs:
         shell: pwsh
         run: |
           $dir = "release/sc-gate-dl-windows-x64"
-          # Stand-ins for FFmpeg, which the server only looks up at start.
-          New-Item -ItemType Directory -Force fakebin | Out-Null
-          Set-Content fakebin/ffmpeg.cmd "@exit /b 0"
-          Set-Content fakebin/ffprobe.cmd "@exit /b 0"
-          $env:PATH = "$PWD\fakebin;$env:PATH"
+          # The tools the app ships with must run on their own.
+          foreach ($tool in @("ffmpeg.exe -version", "ffprobe.exe -version", "yt-dlp.exe --version")) {
+            $exe, $arg = $tool -split " "
+            $out = & "$dir/bin/$exe" $arg
+            if ($LASTEXITCODE -ne 0) { throw "The bundled $exe did not run" }
+            "$exe`: $($out | Select-Object -First 1)"
+          }
+          # Hide any FFmpeg the runner has on PATH, so the server only starts
+          # if it finds the bundled copy.
+          $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "ffmpeg.exe")) -and -not (Test-Path (Join-Path $_ "ffprobe.exe")) }) -join ";"
+          if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { throw "ffmpeg is still on PATH" }
           # What the server writes goes here, not into the folder that ships.
           $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\server-data"
           $env:SC_GATE_DL_DESKTOP = "1"
@@ -81,11 +87,16 @@ jobs:
           test -f electron/dist/win-unpacked/resources/app-update.yml
           cat electron/dist/latest.yml
           cat electron/dist/win-unpacked/resources/app-update.yml
+          # The installer carries the tools the server looks for first.
+          for tool in ffmpeg.exe ffprobe.exe yt-dlp.exe; do
+            test -f "electron/dist/win-unpacked/resources/server/bin/$tool"
+          done
 
       - name: Smoke test the installed app
         shell: pwsh
         run: |
-          $env:PATH = "$PWD\fakebin;$env:PATH"
+          # As above: the installed app must start without an FFmpeg on PATH.
+          $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "ffmpeg.exe")) -and -not (Test-Path (Join-Path $_ "ffprobe.exe")) }) -join ";"
           # No update checks against the real releases from CI.
           $env:SC_GATE_DL_NO_UPDATES = "1"
           $env:SC_GATE_DL_DATA_DIR = "$env:RUNNER_TEMP\app-data"
