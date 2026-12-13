@@ -2,6 +2,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { reserveDownloadFilename } from './downloadRename';
 import { envSoundcloudAccessToken } from './soundcloudAuth';
+import { findTool } from './toolBins';
 import type { BandcampAlbumTrackChoice, ProgressCallback } from './types';
 import {
 	isBandcampAlbumUrl,
@@ -159,7 +160,7 @@ export function ytDlpEnv(
 }
 
 export async function getYtDlpBin(): Promise<string> {
-	const ytDlpBin = Bun.which('yt-dlp');
+	const ytDlpBin = findTool('yt-dlp', { preferPath: true });
 	if (!ytDlpBin) {
 		throw new Error(
 			'yt-dlp is not installed. Please make sure it is in your PATH (required for Bandcamp / SoundCloud downloads).',

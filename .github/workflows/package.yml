@@ -13,6 +13,8 @@ on:
       - "src/appPaths.ts"
       - "src/desktop.ts"
       - "src/server.ts"
+      - "src/toolBins.ts"
+      - "src/chromeCurl.ts"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/build-windows.yml"

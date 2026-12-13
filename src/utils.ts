@@ -11,12 +11,13 @@ import {
 	urlLooksLikeDirectDownload,
 } from './directLinkRules';
 import { safeFetch } from './safeOutboundUrl';
+import { findTool } from './toolBins';
 import type { LocalCookieData, Metadata } from './types';
 
 export const REPO_URL = packageJson.repository.url;
 
 export async function getFfmpegBin() {
-	const ffmpegBin = Bun.which('ffmpeg');
+	const ffmpegBin = findTool('ffmpeg');
 	if (!ffmpegBin) {
 		throw new Error(
 			'ffmpeg is not installed. Please make sure it is in your PATH.',
@@ -26,7 +27,7 @@ export async function getFfmpegBin() {
 }
 
 export async function getFfprobeBin() {
-	const ffprobeBin = Bun.which('ffprobe');
+	const ffprobeBin = findTool('ffprobe');
 	if (!ffprobeBin) {
 		throw new Error(
 			'ffprobe is not installed. Please make sure it is in your PATH.',

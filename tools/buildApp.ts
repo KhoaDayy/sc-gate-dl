@@ -5,15 +5,24 @@
  * Bun must be able to fetch the target's runtime when cross-compiling.
  *
  * target: a Bun compile target (default: this machine's), e.g. bun-windows-x64.
+ * --bundle-tools: also put ffmpeg, ffprobe and yt-dlp into `bin/` beside the
+ * executable (Windows targets only; see tools/fetchTools.ts). The installer
+ * is built this way, so it needs nothing on PATH.
  */
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { fetchTools } from './fetchTools';
 
 const ROOT = resolve(import.meta.dir, '..');
+const args = process.argv.slice(2);
+const bundleTools = args.includes('--bundle-tools');
 const target =
-	process.argv[2] ??
+	args.find((arg) => !arg.startsWith('--')) ??
 	`bun-${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`;
 const windows = target.includes('windows');
+if (bundleTools && !windows) {
+	throw new Error('--bundle-tools only fetches Windows builds of the tools');
+}
 const name = `sc-gate-dl-${target.replace(/^bun-/, '')}`;
 const out = join(ROOT, 'release', name);
 
@@ -67,12 +76,17 @@ await cp(join(ROOT, 'webui', 'dist'), join(out, 'webui', 'dist'), {
 	recursive: true,
 });
 await cp(join(ROOT, '.env.example'), join(out, '.env.example'));
+if (bundleTools) await fetchTools(out);
 const app = windows ? 'sc-gate-dl.exe' : './sc-gate-dl';
 await writeFile(
 	join(out, 'README.txt'),
 	`sc-gate-dl ${version || commit.slice(0, 7)}
 
-Needs FFmpeg (ffmpeg and ffprobe) and yt-dlp on your PATH.
+${
+	bundleTools
+		? 'FFmpeg (ffmpeg and ffprobe) and yt-dlp come with it, in the bin folder.'
+		: 'Needs FFmpeg (ffmpeg and ffprobe) and yt-dlp on your PATH.'
+}
 
 Open the app (double-click it, or run ${app}), then sign in under
 Settings > Accounts and fill in Settings > Gate details.

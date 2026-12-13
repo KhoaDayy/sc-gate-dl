@@ -190,11 +190,11 @@ export class SoundcloudClient {
 
 	/** Chrome-TLS curl with argv + optional stdin; never throws on non-zero exit. */
 	private async runCurl(
-		curlBin: string,
+		curlCommand: string[],
 		args: string[],
 		stdin?: string,
 	): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-		const proc = Bun.spawn([curlBin, ...args], {
+		const proc = Bun.spawn([...curlCommand, ...args], {
 			stdin: stdin !== undefined ? new Response(stdin) : 'ignore',
 			stdout: 'pipe',
 			stderr: 'pipe',
@@ -480,8 +480,8 @@ export class SoundcloudClient {
 	private async chromeTlsGraphqlRepost(
 		track: SoundcloudTrack,
 	): Promise<{ ok: boolean; status: number; reason: string; body: string }> {
-		const curlBin = await chromeCurl();
-		if (!curlBin) {
+		const curlCommand = await chromeCurl();
+		if (!curlCommand) {
 			return {
 				ok: false,
 				status: 0,
@@ -574,7 +574,7 @@ export class SoundcloudClient {
 		args.push('--config', '-');
 
 		const result = await this.runCurl(
-			curlBin,
+			curlCommand,
 			args,
 			`${configLines.join('\n')}\n`,
 		);
@@ -613,8 +613,8 @@ export class SoundcloudClient {
 		method: 'PUT' | 'DELETE',
 		endpoint: string,
 	): Promise<{ status: number; body: string }> {
-		const curlBin = await chromeCurl();
-		if (!curlBin) {
+		const curlCommand = await chromeCurl();
+		if (!curlCommand) {
 			// Fall back to Bun with the exact same headers/query as putV2.
 			return this.bunMutate(method, endpoint);
 		}
@@ -682,7 +682,7 @@ export class SoundcloudClient {
 		args.push('--config', '-');
 
 		const result = await this.runCurl(
-			curlBin,
+			curlCommand,
 			args,
 			`${configLines.join('\n')}\n`,
 		);
