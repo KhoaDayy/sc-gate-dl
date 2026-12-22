@@ -18,7 +18,7 @@
 	width: var(--s);
 	height: var(--s);
 	filter: drop-shadow(
-		0 calc(var(--s) * 0.03) calc(var(--s) * 0.045) rgb(0 0 0 / 55%)
+		0 calc(var(--s) * 0.03) calc(var(--s) * 0.06) rgb(28 27 25 / 20%)
 	);
 }
 
@@ -75,7 +75,7 @@
 	width: calc(var(--s) * 0.94);
 	height: calc(var(--s) * 0.94);
 	border-radius: 50%;
-	box-shadow: 0 calc(var(--s) * 0.025) calc(var(--s) * 0.05) rgb(0 0 0 / 50%);
+	box-shadow: 0 calc(var(--s) * 0.025) calc(var(--s) * 0.06) rgb(28 27 25 / 28%);
 	transform: translateX(calc(var(--s) * 0.74 * var(--out)));
 	transition: transform 900ms var(--ease-out);
 }

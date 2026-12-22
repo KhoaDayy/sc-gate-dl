@@ -20,6 +20,18 @@ bun run app:shortcut
 
 This puts an **sc-gate-dl** shortcut on your desktop. Double-click it to open the app. Its console window starts minimized and shows the server's log.
 
+## 👋 First run
+
+The first time you open the app, a short setup takes you through three steps:
+
+1. **Account.** Sign in to SoundCloud in the browser window that opens. Gates follow, like, repost and comment with this account, so use a spare one.
+2. **Gate details.** The comment gates post for you, and optionally the email and name they ask for.
+3. **Folder.** Where downloads are saved.
+
+*Sign in later* and *Skip setup* let you go on without it. If you close the app halfway, the setup is back the next time. Afterwards everything is in Settings, and *Run setup again* at the top of Settings opens it again.
+
+![The first run: signing in, the gate details](images/desktop-welcome.jpg)
+
 ## 🧭 Sections
 
 | Section | What it does |
@@ -27,7 +39,7 @@ This puts an **sc-gate-dl** shortcut on your desktop. Double-click it to open th
 | Downloads | One link bar in the middle of the page. Paste track or playlist links and press Enter: the bar rides up to the top and each track rises in under it as a card, downloading by itself into the library folder. A playlist link on its own opens its tracks, so you tick the ones you want. Cards that need you (a missing gate link, tags to check, a failed download) come first; then what is running, what waits its turn and what is done. Each card names the step it is on, and a failed one says why. Click a card to open its details and actions. With **Check tags before saving** on, each track waits with its title, artist, album and genre open for you; promo text like `[FREE DL]` is already cleaned up, and one click puts it back. |
 | History | Every finished download, saved or failed, grouped by day, with search. Show a file in its folder, or try a failed one again. |
 | Settings | In a wide window, an index beside the cards jumps to each section. The library folder, the format and bitrate for downloads, **Browser while downloading**: *Hidden (headless)* or *Visible* (some gates only work visible; a download that failed hidden has *Try with the window shown*), whether downloads wait for a tag check, and whether history is kept. **Accounts** shows whether SoundCloud and Spotify are signed in; *Sign in* opens a browser window on this computer, and the app uses the new login as soon as you finish, with no restart. **Offer to clean up each track** makes the island ask, after each download, whether to undo what that track's gate did. **Gate details** holds what used to be set in `.env`: the comment the gates post, your name and email, your Instagram, TikTok, X and YouTube names, the proxies and the GPU switch. Saving writes `.env` and applies at once. **Clean up SoundCloud** (hold the button) unfollows, unlikes and deletes the comments and reposts the gates left on the whole account; what SoundCloud refuses is listed in a message, not skipped silently. |
-| Search | The Web UI: search SoundCloud or paste one track, unlock it, check the tags, save it. Open it with the search box at the top of the sidebar or Ctrl+K. |
+| Search | Search SoundCloud, or paste a track link. **Add** next to a result sends it to Downloads, with the format from Settings, and you stay on the results. Click a track's title to go through it here instead: unlock it, check the tags, save it. Open it with the search box at the top of the sidebar or Ctrl+K. |
 
 Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home folder. A folder you pick in Settings is saved in `.env` as `SC_GATE_DL_LIBRARY_DIR`, so the CLI uses it too.
 
@@ -54,11 +66,11 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 | ![Browser while downloading: Hidden (headless) or Visible](images/desktop-browser-setting.jpg) | ![A download that failed hidden, with Try with the window shown](images/desktop-retry-visible.jpg) |
 | **Headless or visible.** Pick how the gates' browser runs. | **When a gate refuses a hidden browser.** Try it again with the window shown, once, without changing the setting. |
 | ![Settings: Gate details, other accounts and network](images/desktop-gate-details.jpg) | ![Downloads saying what is left to set up](images/desktop-setup-banner.jpg) |
-| **Gate details.** Everything `.env` held, set here. A saved proxy is never shown again; type to replace it or *Clear* it. | **First run.** Downloads only start once you are signed in to SoundCloud: until then, *Sign in* sits under the link bar and links you add stay in the bar. It also says when the gates' comment is missing. |
+| **Gate details.** Everything `.env` held, set here. A saved proxy is never shown again; type to replace it or *Clear* it. | **What is left to set up.** Downloads only start once you are signed in to SoundCloud: until then, *Sign in* sits under the link bar and links you add stay in the bar. It also says when the gates' comment is missing. |
 | ![The island: Track cleaned up](images/desktop-island-cleaned.jpg) | ![A message after the server restarted](images/desktop-crash-notice.jpg) |
 | **Done.** The island says what was undone, then goes back to the downloads. | **After a crash.** The app restarts the server by itself and says why it stopped; while it is gone, a message says it is reconnecting. |
-| ![Search with a track downloading](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |
-| **Search.** One track at a time, with its four steps. *Downloads* at the top goes back. | **Folded sidebar.** The sidebar starts folded to icons. The arrow at the top opens or folds it; the app remembers your choice. Folded, the search icon jumps to the link bar in the middle of Downloads; Ctrl+K still opens Search. |
+| ![Search results, one added to Downloads](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |
+| **Search.** Results as a list, each with its source and length. *Add* downloads one in the background. *Downloads* at the top goes back. | **Folded sidebar.** The sidebar starts folded to icons. The arrow at the top opens or folds it; the app remembers your choice. Folded, the search icon jumps to the link bar in the middle of Downloads; Ctrl+K still opens Search. |
 | ![Settings, Updates: downloading the new release, with its notes](images/desktop-update-downloading.jpg) | ![Settings, Updates: the new release ready, with Restart to update](images/desktop-update-ready.jpg) |
 | **Updating.** The installed app downloads a new release in the background and shows what changed in each release since yours. | **Ready.** *Restart to update* installs it and opens the app again; closing the app installs it too. Settings and logins stay. |
 

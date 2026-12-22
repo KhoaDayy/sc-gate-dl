@@ -843,6 +843,12 @@
 	gap: var(--space-md);
 }
 
+.search-results-hint {
+	margin-top: var(--space-xs);
+	font-size: 0.875rem;
+	color: var(--type-soft);
+}
+
 .search-results-header > .btn-text {
 	flex-shrink: 0;
 }
@@ -852,12 +858,28 @@
 }
 
 .search-result-list {
+	padding: var(--space-sm);
 	list-style: none;
-	border-top: 1px solid var(--hairline);
+	background: var(--surface);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-card);
+}
+
+.search-result-list[data-stale] {
+	opacity: 0.5;
 }
 
 .search-result-list li {
-	border-bottom: 1px solid var(--hairline);
+	display: flex;
+	align-items: center;
+	gap: var(--space-sm);
+	border-radius: var(--radius);
+	transition: background-color var(--transition-fast);
+}
+
+.search-result-list li:hover {
+	background: var(--bg);
 }
 
 .search-result {
@@ -865,8 +887,9 @@
 	align-items: center;
 	gap: var(--space-md);
 	width: 100%;
+	min-width: 0;
 	min-height: 4.5rem;
-	padding: var(--space-sm) var(--space-xs);
+	padding: var(--space-sm);
 	color: var(--type);
 	text-align: left;
 	background: none;
@@ -874,8 +897,10 @@
 	cursor: pointer;
 }
 
-.search-result:hover:not(:disabled) {
-	background: var(--surface);
+.search-result:hover:not(:disabled) .search-result-title {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
 }
 
 .search-result:focus-visible {
@@ -888,12 +913,51 @@
 }
 
 .search-result-artwork {
+	display: grid;
 	flex: none;
+	place-items: center;
 	width: 3.5rem;
 	height: 3.5rem;
 	object-fit: cover;
 	background: var(--surface-raised);
 	border-radius: var(--radius-xs);
+}
+
+.search-result-artwork > .lucide {
+	width: 40%;
+	height: 40%;
+	color: color-mix(in srgb, var(--type-soft) 60%, transparent);
+}
+
+.search-result-add {
+	flex: none;
+	min-width: 6.25rem;
+	margin-right: var(--space-sm);
+}
+
+/* Rows that hold the results' place while the first search runs. */
+.search-result-list.is-loading {
+	margin-top: var(--space-lg);
+	pointer-events: none;
+	animation: search-wait 1.4s ease-in-out infinite alternate;
+}
+
+.skeleton {
+	height: 0.75rem;
+	margin-block: 0.25rem;
+	background: var(--surface-raised);
+	border-radius: var(--radius-pill);
+}
+
+@keyframes search-wait {
+	to {
+		opacity: 0.55;
+	}
+}
+
+.search-again {
+	align-self: flex-start;
+	margin-left: -0.75rem;
 }
 
 .search-result-info {
@@ -934,19 +998,21 @@
 }
 
 .search-result-source {
-	padding: 0 var(--space-sm);
+	padding: 0.0625rem 0.625rem;
 	font-size: 0.8125rem;
+	font-weight: 500;
 	white-space: nowrap;
-	border: 1px solid currentColor;
 	border-radius: var(--radius-pill);
 }
 
 .search-result-source-download {
 	color: var(--success);
+	background: var(--success-soft);
 }
 
 .search-result-source-gate {
-	color: var(--focus);
+	color: var(--type);
+	background: var(--surface-raised);
 }
 
 .search-results > .btn-secondary {
@@ -1238,6 +1304,76 @@
 	}
 }
 
+/* Finding a track: one column in the middle, the field in charge. The record
+   comes in once there is a track to put on it. */
+.app.is-start:not(.is-embedded) {
+	grid-template-columns: minmax(0, 45rem);
+	justify-content: center;
+}
+
+.app.is-start:not(.is-embedded) .app-object {
+	display: none;
+}
+
+.app.is-start:not(.is-embedded) .app-notes {
+	grid-column: 1;
+	max-width: none;
+}
+
+.is-start:not(.is-embedded) .find-box {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--space-sm);
+	padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+	background: var(--surface);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--shadow-card);
+	transition:
+		border-color var(--transition-fast),
+		box-shadow var(--transition-fast);
+}
+
+.is-start:not(.is-embedded) .find-box:focus-within {
+	border-color: var(--type-soft);
+	box-shadow: var(--shadow-float);
+}
+
+.is-start:not(.is-embedded) .find-box > input {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	background: none;
+	border: 0;
+	outline: none;
+}
+
+.is-start:not(.is-embedded) .find-box > .btn-primary {
+	flex: none;
+}
+
+.is-start .search-results {
+	margin-top: var(--space-xl);
+}
+
+/* In the desktop app the sidebar carries the name, and the page its title. */
+.find-title {
+	font-size: 1.75rem;
+	font-weight: 500;
+}
+
+.is-desktop .app-notes {
+	padding-top: 1.5rem;
+}
+
+.is-desktop.is-start .field > label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
 /* Embedded next to SoundCloud's buy links: about 400px wide, no header or footer. */
 .app.is-embedded {
 	padding-inline: 1.25rem;
@@ -1264,7 +1400,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.spinner {
+	.spinner,
+	.search-result-list.is-loading {
 		animation: none;
 	}
 

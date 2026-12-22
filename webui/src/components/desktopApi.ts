@@ -281,6 +281,20 @@ export function isSignedOut(state: SoundcloudLogin | undefined): boolean {
 	return state === 'missing' || state === 'invalid';
 }
 
+/** The first-run setup: never shown, showing, or finished or skipped. */
+export type WelcomeState = 'open' | 'done' | null;
+
+/**
+ * The setup opens by itself on a fresh install: nobody has signed in yet. A
+ * login that stopped working is not a first run.
+ */
+export function showWelcome(
+	state: WelcomeState,
+	login: SoundcloudLogin | undefined,
+): boolean {
+	return state === 'open' || (state === null && login === 'missing');
+}
+
 /** What `/api/soundcloud/cleanup` and a track's cleanup answer. */
 export interface CleanupResult {
 	unfollowed: number;

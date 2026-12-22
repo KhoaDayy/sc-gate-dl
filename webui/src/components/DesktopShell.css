@@ -54,6 +54,15 @@
 	padding: 96px clamp(24px, 4vw, 48px) 64px;
 }
 
+/* First run: the sidebar is away, so the light spans the whole window. */
+.desk[data-welcome]::before {
+	left: 0;
+}
+
+.desk-island[hidden] {
+	display: none;
+}
+
 /* A card: white on the warm page, round, a whisper of shadow. */
 .desk-card {
 	padding: 20px 24px;

@@ -35,12 +35,10 @@ import App, {
 	type Metadata,
 	metadataNeedsCleanup,
 } from './App';
-import { resolveApiBase } from './apiBase';
 import {
 	type AppConfig,
 	type AppRelease,
 	type AppUpdates,
-	apiError,
 	appUpdates,
 	type CleanupResult,
 	type ConfigField,
@@ -84,6 +82,8 @@ import { SpringyInput } from './motion/SpringyInput';
 import { SubmitButton } from './motion/SubmitButton';
 import { SwipeDeck } from './motion/SwipeDeck';
 import { WeightWave } from './motion/WeightWave';
+import { API_BASE, api, errorText, postJson } from './shellApi';
+import { useWelcome, Welcome } from './Welcome';
 import './DesktopShell.css';
 import { Expand, Rise, useStaggerIn } from './motion/Expand';
 import { HoldButton } from './motion/HoldButton';
@@ -99,11 +99,6 @@ import { ToggleSwitch } from './motion/ToggleSwitch';
 import { useMotion } from './motion/useMotion';
 import { WordRoll } from './motion/WordRoll';
 import './motion/motion.css';
-
-const API_BASE = resolveApiBase(
-	typeof window === 'undefined' ? undefined : window.location,
-	import.meta.env.PUBLIC_API_BASE_URL,
-);
 
 /** Search is the Web UI: reached from the sidebar's search, not a tab. */
 type View = 'downloads' | 'search' | 'history' | 'settings';
@@ -148,25 +143,6 @@ function writeStorage(key: string, value: string) {
 	} catch {
 		// Keep the in-memory choice.
 	}
-}
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-	const response = await fetch(`${API_BASE}${path}`, {
-		...init,
-		headers: init?.body
-			? { 'Content-Type': 'application/json', ...init.headers }
-			: init?.headers,
-	});
-	if (!response.ok) throw await apiError(response);
-	return (await response.json()) as T;
-}
-
-function postJson<T>(path: string, body: unknown): Promise<T> {
-	return api<T>(path, { method: 'POST', body: JSON.stringify(body) });
-}
-
-function errorText(error: unknown): string {
-	return error instanceof Error ? error.message : 'Unknown error';
 }
 
 function artworkSrc(url: string | null): string | null {
@@ -387,6 +363,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
 	const cleanup = useTrackCleanup(queue.items, offerCleanup);
 	const setup = useSetup(view, accounts);
+	const welcome = useWelcome(accounts.logins?.soundcloud);
 	const activeCount = visible.filter((item) =>
 		isQueueItemBusy(item.stage),
 	).length;
@@ -395,70 +372,85 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 	).length;
 
 	return (
-		<div className="desk">
-			<SidebarNav
-				items={TABS.map((item) => ({
-					...item,
-					badge:
-						item.id === 'downloads' && activeCount + needsYouCount > 0 ? (
-							<span
-								className="nav-count"
-								title={`${activeCount} running, ${needsYouCount} need you`}
-							>
-								<Odometer value={activeCount + needsYouCount} />
+		<div className="desk" data-welcome={welcome.open || undefined}>
+			{welcome.open && (
+				<Welcome
+					accounts={accounts}
+					onDone={() => {
+						welcome.close();
+						setup.refresh();
+						setView('downloads');
+						requestAnimationFrame(() =>
+							document.getElementById('queue-links')?.focus(),
+						);
+					}}
+				/>
+			)}
+			{!welcome.open && (
+				<SidebarNav
+					items={TABS.map((item) => ({
+						...item,
+						badge:
+							item.id === 'downloads' && activeCount + needsYouCount > 0 ? (
+								<span
+									className="nav-count"
+									title={`${activeCount} running, ${needsYouCount} need you`}
+								>
+									<Odometer value={activeCount + needsYouCount} />
+								</span>
+							) : undefined,
+					}))}
+					current={view}
+					onPick={setView}
+					collapsed={folded}
+					onToggle={() => {
+						writeStorage(NAV_COLLAPSED_KEY, folded ? 'false' : 'true');
+						setPeek(false);
+						setCollapsed(!folded);
+					}}
+					brand={<WeightWave text="sc-gate-dl" />}
+					top={
+						<CommandButton
+							label="Search"
+							placeholder="Search or paste a link"
+							compact={folded}
+							fill
+							onOpenChange={(open) => setPeek(open && collapsed)}
+							onCompactClick={() => {
+								// Folded, the icon goes to the link bar in the middle of Downloads.
+								setView('downloads');
+								requestAnimationFrame(() =>
+									document.getElementById('queue-links')?.focus(),
+								);
+							}}
+							onSearch={(query) => {
+								setView('search');
+								// The search view is mounted; let it render visible first.
+								requestAnimationFrame(() =>
+									window.dispatchEvent(
+										new CustomEvent(EXTERNAL_SEARCH_EVENT, { detail: query }),
+									),
+								);
+							}}
+						/>
+					}
+					footer={
+						<button
+							type="button"
+							className="nav-it"
+							title={folded ? 'Library folder' : undefined}
+							onClick={() => void revealInFolder(null)}
+						>
+							<FolderOpen />
+							<span className="nav-lb">
+								<RollText text="Library folder" />
 							</span>
-						) : undefined,
-				}))}
-				current={view}
-				onPick={setView}
-				collapsed={folded}
-				onToggle={() => {
-					writeStorage(NAV_COLLAPSED_KEY, folded ? 'false' : 'true');
-					setPeek(false);
-					setCollapsed(!folded);
-				}}
-				brand={<WeightWave text="sc-gate-dl" />}
-				top={
-					<CommandButton
-						label="Search"
-						placeholder="Search or paste a link"
-						compact={folded}
-						fill
-						onOpenChange={(open) => setPeek(open && collapsed)}
-						onCompactClick={() => {
-							// Folded, the icon goes to the link bar in the middle of Downloads.
-							setView('downloads');
-							requestAnimationFrame(() =>
-								document.getElementById('queue-links')?.focus(),
-							);
-						}}
-						onSearch={(query) => {
-							setView('search');
-							// The search view is mounted; let it render visible first.
-							requestAnimationFrame(() =>
-								window.dispatchEvent(
-									new CustomEvent(EXTERNAL_SEARCH_EVENT, { detail: query }),
-								),
-							);
-						}}
-					/>
-				}
-				footer={
-					<button
-						type="button"
-						className="nav-it"
-						title={folded ? 'Library folder' : undefined}
-						onClick={() => void revealInFolder(null)}
-					>
-						<FolderOpen />
-						<span className="nav-lb">
-							<RollText text="Library folder" />
-						</span>
-					</button>
-				}
-			/>
+						</button>
+					}
+				/>
+			)}
 
-			<div className="desk-island">
+			<div className="desk-island" hidden={welcome.open}>
 				<StatusIsland
 					items={visible}
 					cleanup={cleanup}
@@ -467,7 +459,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 			</div>
 
 			{/* The Web UI stays mounted, so a download keeps going on other views. */}
-			<div className="desk-search" hidden={view !== 'search'}>
+			<div className="desk-search" hidden={welcome.open || view !== 'search'}>
 				<div className="desk-back">
 					<button
 						type="button"
@@ -478,11 +470,11 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						Downloads
 					</button>
 				</div>
-				<App toaster={false} />
+				<App onAdd={async (link) => (await enqueue([link])).added > 0} />
 			</div>
 			<Toaster closeButton theme="light" position="bottom-center" />
 
-			{view !== 'search' && (
+			{!welcome.open && view !== 'search' && (
 				<main className="desk-main">
 					{view === 'downloads' && (
 						<DownloadsPanel
@@ -509,6 +501,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 							browserModes={browserModes}
 							accounts={accounts}
 							onSetupChanged={setup.refresh}
+							onRunSetup={welcome.start}
 							{...settings}
 						/>
 					)}
@@ -1971,7 +1964,7 @@ function useAccounts() {
 	return { logins, waiting, load, signIn };
 }
 
-type AccountsState = ReturnType<typeof useAccounts>;
+export type AccountsState = ReturnType<typeof useAccounts>;
 
 function Accounts({ accounts }: { accounts: AccountsState }) {
 	const { logins, waiting, signIn } = accounts;
@@ -2703,10 +2696,12 @@ function SettingsPanel({
 	setOfferCleanup,
 	accounts,
 	onSetupChanged,
+	onRunSetup,
 }: {
 	browserModes: string[];
 	accounts: AccountsState;
 	onSetupChanged: () => void;
+	onRunSetup: () => void;
 	format: Format;
 	setFormat: (value: Format) => void;
 	browserMode: string;
@@ -2791,7 +2786,15 @@ function SettingsPanel({
 		<div className="desk-settings-layout">
 			<SettingsNav />
 			<section ref={panel} className="desk-panel desk-settings">
-				<PanelHeader title="Settings" />
+				<PanelHeader title="Settings">
+					<button
+						type="button"
+						className="btn-text btn-small"
+						onClick={onRunSetup}
+					>
+						Run setup again
+					</button>
+				</PanelHeader>
 
 				<div className="desk-card desk-settings-card" id="library">
 					<form
