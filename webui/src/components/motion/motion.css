@@ -319,6 +319,22 @@
 	background: var(--object-hover);
 }
 
+.copy[data-icon-only] {
+	justify-content: center;
+	width: 36px;
+	padding: 0;
+	background: none;
+	border-radius: 50%;
+}
+
+.copy[data-icon-only]:hover {
+	background: var(--surface-raised);
+}
+
+.copy[data-icon-only] .copy-roll {
+	display: none;
+}
+
 .copy-ic {
 	position: relative;
 	flex: none;
@@ -1943,6 +1959,9 @@
 }
 
 .pbox-field::placeholder {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	color: var(--type-soft);
 	opacity: 0.8;
 }

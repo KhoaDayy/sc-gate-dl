@@ -6,8 +6,9 @@ import {
 	cleanupSummary,
 	configChanges,
 	filterHistory,
-	formatFinishedAt,
+	formatTime,
 	formatTrackDuration,
+	groupByDay,
 	type HistoryEntry,
 	isLoginRequired,
 	isPlaylistLink,
@@ -21,6 +22,7 @@ import {
 	queueGroup,
 	releaseStatus,
 	runningLabel,
+	sortQueue,
 	type UpdateState,
 } from './desktopApi';
 
@@ -56,15 +58,67 @@ test('formatTrackDuration', () => {
 	expect(formatTrackDuration(3_725_000)).toBe('1:02:05');
 });
 
-test('formatFinishedAt', () => {
+const entryAt = (id: string, finishedAt: string): HistoryEntry => ({
+	id,
+	soundcloudUrl: `https://soundcloud.com/a/${id}`,
+	title: id,
+	artist: null,
+	artworkUrl: null,
+	status: 'ready',
+	filename: null,
+	libraryDir: null,
+	error: null,
+	finishedAt,
+});
+
+test('groupByDay splits history at midnight and keeps its order', () => {
 	const now = new Date(2026, 11, 11, 15, 0);
-	expect(
-		formatFinishedAt(new Date(2026, 11, 11, 9, 5).toISOString(), now),
-	).toStartWith('Today');
-	expect(
-		formatFinishedAt(new Date(2026, 11, 10, 9, 5).toISOString(), now),
-	).toStartWith('Yesterday');
-	expect(formatFinishedAt('bad', now)).toBe('');
+	const at = (day: number, hour: number) =>
+		new Date(2026, 11, day, hour, 5).toISOString();
+	const days = groupByDay(
+		[
+			entryAt('a', at(11, 9)),
+			entryAt('b', at(11, 0)),
+			entryAt('c', at(10, 23)),
+			entryAt('d', at(3, 9)),
+			entryAt('e', 'bad'),
+		],
+		now,
+	);
+	expect(days.map(({ entries }) => entries.map((e) => e.id))).toEqual([
+		['a', 'b'],
+		['c'],
+		['d'],
+		['e'],
+	]);
+	expect(days[0]?.day).toBe('Today');
+	expect(days[1]?.day).toBe('Yesterday');
+	expect(days[2]?.day).toContain('2026');
+	expect(days[3]?.day).toBe('Earlier');
+	expect(formatTime('bad')).toBe('');
+});
+
+test('sortQueue: what needs you, running, next in line, then done', () => {
+	const items = (
+		[
+			['done-old', 'ready'],
+			['failed', 'error'],
+			['next', 'queued'],
+			['later', 'queued'],
+			['running', 'downloading'],
+			['tags', 'waiting_metadata'],
+			['done-new', 'ready'],
+		] as const
+	).map(([id, stage]) => ({ id, stage }) as QueueItem);
+	expect(sortQueue(items).map((item) => item.id)).toEqual([
+		'tags',
+		'failed',
+		'running',
+		'next',
+		'later',
+		'done-new',
+		'done-old',
+	]);
 });
 
 test('filterHistory', () => {

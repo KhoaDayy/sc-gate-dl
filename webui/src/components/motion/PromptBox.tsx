@@ -83,7 +83,8 @@ export function PromptBox({
 		if (!el) return;
 		const H = st.current.H;
 		el.style.height = 'auto';
-		H.t = clamp(el.scrollHeight, LINE, MAX);
+		// An empty field is one line, even where its placeholder wraps.
+		H.t = value ? clamp(el.scrollHeight, LINE, MAX) : LINE;
 		el.style.height = `${H.x}px`;
 		el.style.overflowY = el.scrollHeight > MAX ? 'auto' : 'hidden';
 		poke();
