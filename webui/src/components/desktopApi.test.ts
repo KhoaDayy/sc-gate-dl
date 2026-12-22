@@ -22,6 +22,7 @@ import {
 	queueGroup,
 	releaseStatus,
 	runningLabel,
+	showWelcome,
 	sortQueue,
 	type UpdateState,
 } from './desktopApi';
@@ -423,4 +424,14 @@ describe('sign-in needed', () => {
 		expect(isSignedOut('valid')).toBe(false);
 		expect(isSignedOut(undefined)).toBe(false);
 	});
+});
+
+test('showWelcome: only a fresh install, until finished or skipped', () => {
+	expect(showWelcome(null, undefined)).toBe(false);
+	expect(showWelcome(null, 'missing')).toBe(true);
+	expect(showWelcome(null, 'invalid')).toBe(false);
+	expect(showWelcome(null, 'valid')).toBe(false);
+	// Signing in does not end it halfway.
+	expect(showWelcome('open', 'valid')).toBe(true);
+	expect(showWelcome('done', 'missing')).toBe(false);
 });

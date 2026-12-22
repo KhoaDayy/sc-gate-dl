@@ -1,4 +1,5 @@
 import {
+	ArrowLeft,
 	ArrowUp,
 	AudioLines,
 	BrushCleaning,
@@ -12,6 +13,7 @@ import {
 	LockOpen,
 	LogIn,
 	Monitor,
+	Music2,
 	Plus,
 	RefreshCw,
 	RotateCcw,
@@ -481,11 +483,17 @@ const SERVER_OUTDATED_TOAST_ID = 'server-outdated';
 const VERSION_RECHECK_MS = 15 * 60 * 1000;
 
 export default function App({
-	toaster = true,
+	onAdd,
 }: {
-	/** The desktop app shows toasts itself, so they stay visible on every view. */
-	toaster?: boolean;
+	/**
+	 * Set in the desktop app: sends a track to Downloads, and says whether it
+	 * was added. The shell then also shows the toasts and the app's name.
+	 */
+	onAdd?: (url: string) => Promise<boolean>;
 } = {}) {
+	const desktop = onAdd !== undefined;
+	/** Search results sent to Downloads from here, by link. */
+	const [sent, setSent] = useState<Record<string, 'adding' | 'added'>>({});
 	const [step, setStep] = useState<Step>('url');
 	const [soundcloudUrl, setSoundcloudUrl] = useState('');
 	const [gateUrlInput, setGateUrlInput] = useState('');
@@ -632,6 +640,7 @@ export default function App({
 	const [searchLoading, setSearchLoading] = useState<'new' | 'more' | null>(
 		null,
 	);
+	const rootRef = useRef<HTMLDivElement>(null);
 	const artworkInputRef = useRef<HTMLInputElement>(null);
 	const soundcloudInputRef = useRef<HTMLInputElement>(null);
 	const cleanupToastShownRef = useRef(false);
@@ -1125,7 +1134,14 @@ export default function App({
 	// The desktop app's search button (Ctrl+K) sends its text here.
 	const externalSearch = useRef<(query: string) => void>(() => {});
 	externalSearch.current = (query: string) => {
-		if (step !== 'url' || isLoading) return;
+		if (isLoading) return;
+		if (isWorking) {
+			toast.info('A track is still downloading here', {
+				description: 'Cancel it or let it finish, then search again.',
+			});
+			return;
+		}
+		if (step !== 'url') handleReset();
 		setSoundcloudUrl(query);
 		if (isTrackUrlInput(query)) void createJob(query);
 		else void runSearch(query);
@@ -1155,6 +1171,25 @@ export default function App({
 		// The gate step's yt-dlp fallback downloads this URL.
 		setSoundcloudUrl(result.url);
 		void createJob(result.url);
+	};
+
+	// A picked track, or the results again, starts at the top of the page.
+	const finding = step === 'url';
+	const wasFinding = useRef(finding);
+	useEffect(() => {
+		if (wasFinding.current === finding) return;
+		wasFinding.current = finding;
+		// Hidden behind another view of the desktop app, leave that one alone.
+		if (rootRef.current?.offsetParent) window.scrollTo(0, 0);
+	}, [finding]);
+
+	const addToDownloads = async (url: string) => {
+		if (!onAdd) return;
+		setSent((prev) => ({ ...prev, [url]: 'adding' }));
+		const added = await onAdd(url).catch(() => false);
+		setSent(({ [url]: _, ...rest }) =>
+			added ? { ...rest, [url]: 'added' } : rest,
+		);
 	};
 
 	// Userscript / deep-link: ?url=&outputFormat= pre-fills and starts a job
@@ -1582,9 +1617,10 @@ export default function App({
 
 	return (
 		<div
-			className={`app${embedded ? ' is-embedded' : ''}${step === 'url' ? ' is-start' : ''}`}
+			ref={rootRef}
+			className={`app${embedded ? ' is-embedded' : ''}${step === 'url' ? ' is-start' : ''}${desktop ? ' is-desktop' : ''}`}
 		>
-			{toaster && (
+			{!desktop && (
 				<Toaster closeButton theme="light" position="bottom-center" />
 			)}
 			<ConfirmDialog
@@ -1642,7 +1678,10 @@ export default function App({
 			</div>
 
 			<div className="app-notes">
-				{!embedded && (
+				{desktop && step === 'url' && (
+					<h1 className="find-title">Search SoundCloud</h1>
+				)}
+				{!embedded && !desktop && (
 					<header className="masthead">
 						<div className="masthead-text">
 							<p className="masthead-name">
@@ -1713,10 +1752,12 @@ export default function App({
 					</div>
 				)}
 
-				<StepProgress
-					steps={PHASES.map(({ label }) => label)}
-					current={phaseIndex}
-				/>
+				{(embedded || step !== 'url') && (
+					<StepProgress
+						steps={PHASES.map(({ label }) => label)}
+						current={phaseIndex}
+					/>
+				)}
 
 				<GateAttentionMessage
 					attention={
@@ -1753,7 +1794,7 @@ export default function App({
 								<label htmlFor="soundcloud-url">
 									SoundCloud link or search
 								</label>
-								<div className="input-row">
+								<div className="input-row find-box">
 									<input
 										ref={soundcloudInputRef}
 										id="soundcloud-url"
@@ -1852,14 +1893,40 @@ export default function App({
 							</OptionsDisclosure>
 						</form>
 					)}
+					{step === 'url' && !search && searchLoading === 'new' && (
+						<ul className="search-result-list is-loading" aria-hidden="true">
+							{[62, 44, 70, 52, 58].map((width) => (
+								<li key={width}>
+									<span className="search-result">
+										<span className="search-result-artwork" />
+										<span className="search-result-info">
+											<span
+												className="skeleton"
+												style={{ width: `${width}%` }}
+											/>
+											<span className="skeleton" style={{ width: '24%' }} />
+										</span>
+									</span>
+								</li>
+							))}
+						</ul>
+					)}
 					{step === 'url' && search && (
 						<section className="search-results" aria-label="Search results">
 							<div className="search-results-header">
-								<h2 className="step-heading search-results-heading">
-									{search.results.length > 0
-										? `Results for “${search.query}”`
-										: `No tracks found for “${search.query}”`}
-								</h2>
+								<div>
+									<h2 className="step-heading search-results-heading">
+										{search.results.length > 0
+											? `Results for “${search.query}”`
+											: `No tracks found for “${search.query}”`}
+									</h2>
+									{desktop && search.results.length > 0 && (
+										<p className="search-results-hint">
+											Add sends a track to Downloads. Click its title to go
+											through it step by step here.
+										</p>
+									)}
+								</div>
 								<button
 									type="button"
 									className="btn-text"
@@ -1871,7 +1938,10 @@ export default function App({
 								</button>
 							</div>
 							{search.results.length > 0 ? (
-								<ul className="search-result-list">
+								<ul
+									className="search-result-list"
+									data-stale={searchLoading === 'new' || undefined}
+								>
 									{search.results.map((result) => (
 										<li key={result.id}>
 											<button
@@ -1891,7 +1961,9 @@ export default function App({
 														loading="lazy"
 													/>
 												) : (
-													<span className="search-result-artwork" />
+													<span className="search-result-artwork">
+														<Music2 aria-hidden="true" />
+													</span>
 												)}
 												<span className="search-result-info">
 													<span className="search-result-title">
@@ -1914,6 +1986,33 @@ export default function App({
 													</span>
 												</span>
 											</button>
+											{desktop && (
+												<button
+													type="button"
+													className="btn-secondary btn-small search-result-add"
+													disabled={sent[result.url] !== undefined}
+													aria-label={`Add ${result.title} to Downloads`}
+													title="Download it in the background, with the format from Settings"
+													onClick={() => void addToDownloads(result.url)}
+												>
+													{sent[result.url] === 'added' ? (
+														<>
+															<Check />
+															Added
+														</>
+													) : sent[result.url] === 'adding' ? (
+														<>
+															<span className="spinner" aria-hidden="true" />
+															Adding
+														</>
+													) : (
+														<>
+															<Plus />
+															Add
+														</>
+													)}
+												</button>
+											)}
 										</li>
 									))}
 								</ul>
@@ -2067,6 +2166,15 @@ export default function App({
 									</button>
 								</li>
 							</ol>
+							<button
+								type="button"
+								className="btn-text search-again"
+								disabled={isLoading}
+								onClick={handleReset}
+							>
+								<ArrowLeft />
+								{search ? 'Back to the results' : 'Pick another track'}
+							</button>
 						</div>
 					)}
 
@@ -2573,7 +2681,7 @@ export default function App({
 					)}
 				</div>
 
-				{!embedded && (
+				{!embedded && !desktop && (
 					<footer className="credits">
 						<p>
 							Built for personal use.{' '}

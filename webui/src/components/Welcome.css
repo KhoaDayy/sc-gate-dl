@@ -1,0 +1,78 @@
+/* The first run: the record leaves its sleeve a little more with each step. */
+.welcome .app-notes {
+	/* From a fixed height, so the steps stay put as their content changes. */
+	padding-top: clamp(1.25rem, 5svh, 5rem);
+}
+
+@media (max-width: 54.99rem) {
+	.welcome .app-object {
+		display: none;
+	}
+
+	.welcome .app-notes {
+		grid-row: 1 / -1;
+	}
+}
+
+.welcome-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
+}
+
+.welcome-top > .btn-text {
+	margin-right: -0.75rem;
+	color: var(--type-soft);
+}
+
+.welcome .step-heading:focus {
+	outline: none;
+}
+
+.welcome .field input {
+	width: 100%;
+	height: var(--control-height);
+	padding: 0 var(--space-md);
+	font-size: 1rem;
+	color: var(--type);
+	background: var(--surface);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+}
+
+.welcome-state {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: var(--space-md) 1.25rem;
+	color: var(--type-soft);
+	background: var(--surface);
+	border: 1px solid var(--hairline);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-card);
+}
+
+.welcome-state[data-done] {
+	font-weight: 500;
+	color: var(--success);
+	background: var(--success-soft);
+	border-color: transparent;
+	box-shadow: none;
+}
+
+.welcome-state > .lucide {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
+}
+
+.welcome-error {
+	color: var(--error);
+}
+
+.welcome-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-sm);
+}
