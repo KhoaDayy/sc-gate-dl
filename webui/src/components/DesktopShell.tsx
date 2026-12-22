@@ -39,6 +39,7 @@ import {
 	type AppConfig,
 	type AppRelease,
 	type AppUpdates,
+	apiError,
 	appUpdates,
 	type CleanupResult,
 	type ConfigField,
@@ -48,8 +49,10 @@ import {
 	formatFinishedAt,
 	formatTrackDuration,
 	type HistoryEntry,
+	isLoginRequired,
 	isPlaylistLink,
 	isQueueItemBusy,
+	isSignedOut,
 	type Logins,
 	loginView,
 	type NoteBlock,
@@ -150,7 +153,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 			? { 'Content-Type': 'application/json', ...init.headers }
 			: init?.headers,
 	});
-	if (!response.ok) throw new Error(await responseError(response));
+	if (!response.ok) throw await apiError(response);
 	return (await response.json()) as T;
 }
 
@@ -200,6 +203,13 @@ async function revealInFolder(
 	} catch (error) {
 		toast.error('Could not open the folder', { description: errorText(error) });
 	}
+}
+
+/** What became of links sent to the queue. */
+interface Enqueued {
+	added: number;
+	/** Links not sent, because SoundCloud needs a sign-in first. */
+	blocked: string[];
 }
 
 /** The desktop app: the Web UI plus queue, playlist, history and settings. */
@@ -304,8 +314,10 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		},
 	};
 
+	const accounts = useAccounts();
+	const { load: loadAccounts, signIn } = accounts;
 	const enqueue = useCallback(
-		async (links: string[], quiet = false): Promise<number> => {
+		async (links: string[], quiet = false): Promise<Enqueued> => {
 			let added = 0;
 			const toastId = quiet
 				? undefined
@@ -328,7 +340,21 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						reviewTags,
 					});
 					added++;
-				} catch {
+				} catch (error) {
+					if (isLoginRequired(error)) {
+						// The rest would be refused too: stop, and offer the sign-in.
+						void loadAccounts();
+						if (toastId !== undefined)
+							toast.error('Sign in to SoundCloud first', {
+								id: toastId,
+								description: errorText(error),
+								action: {
+									label: 'Sign in',
+									onClick: () => void signIn('soundcloud'),
+								},
+							});
+						return { added, blocked: links.slice(index) };
+					}
 					// A track that fails to load still shows up in the list as failed.
 				}
 				void queue.refresh();
@@ -340,14 +366,21 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						: `Added ${added} of ${links.length} to downloads`,
 					{ id: toastId },
 				);
-			return added;
+			return { added, blocked: [] };
 		},
-		[format, settings.browserMode, reviewTags, queue.refresh],
+		[
+			format,
+			settings.browserMode,
+			reviewTags,
+			queue.refresh,
+			loadAccounts,
+			signIn,
+		],
 	);
 
 	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
 	const cleanup = useTrackCleanup(queue.items, offerCleanup);
-	const setup = useSetup(view);
+	const setup = useSetup(view, accounts);
 	const activeCount = visible.filter((item) =>
 		isQueueItemBusy(item.stage),
 	).length;
@@ -450,7 +483,8 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 							queue={queue}
 							browserMode={settings.browserMode}
 							canShowWindow={browserModes.includes('headed')}
-							setup={setup.needs}
+							accounts={accounts}
+							needsComment={setup.needsComment}
 							onOpenSettings={() => setView('settings')}
 							onAdd={(links) => enqueue(links, true)}
 						/>
@@ -466,6 +500,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 					{view === 'settings' && (
 						<SettingsPanel
 							browserModes={browserModes}
+							accounts={accounts}
 							onSetupChanged={setup.refresh}
 							{...settings}
 						/>
@@ -477,34 +512,27 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 }
 
 /**
- * What still needs setting up before a download can run: a SoundCloud
- * sign-in and a comment. Checked again whenever the view changes.
+ * Whether the comment gates post is still missing. The comment and the
+ * accounts are checked again whenever the view changes.
  */
-function useSetup(view: View): { needs: string[]; refresh: () => void } {
-	const [needs, setNeeds] = useState<string[]>([]);
+function useSetup(
+	view: View,
+	accounts: AccountsState,
+): { needsComment: boolean; refresh: () => void } {
+	const [needsComment, setNeedsComment] = useState(false);
 	const refresh = useCallback(() => {
-		void (async () => {
-			try {
-				const [config, logins] = await Promise.all([
-					api<{ missing: string[] }>('/api/config'),
-					api<Logins>('/api/logins'),
-				]);
-				const next: string[] = [];
-				if (logins.soundcloud === 'missing' || logins.soundcloud === 'invalid')
-					next.push('sign in to SoundCloud');
-				if (config.missing.includes('SC_COMMENT'))
-					next.push('add a SoundCloud comment');
-				setNeeds(next);
-			} catch {
-				// Older server, or restarting: say nothing.
-			}
-		})();
+		void api<{ missing: string[] }>('/api/config')
+			.then(({ missing }) => setNeedsComment(missing.includes('SC_COMMENT')))
+			// Older server, or restarting: say nothing.
+			.catch(() => {});
 	}, []);
+	const { load } = accounts;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: checked again on each view change.
 	useEffect(() => {
 		refresh();
-	}, [refresh, view]);
-	return { needs, refresh };
+		void load();
+	}, [refresh, load, view]);
+	return { needsComment, refresh };
 }
 
 const OFFLINE_TOAST = 'server-offline';
@@ -1025,17 +1053,18 @@ function DownloadsPanel({
 	queue,
 	browserMode,
 	canShowWindow,
-	setup,
+	accounts,
+	needsComment,
 	onOpenSettings,
 	onAdd,
 }: {
 	queue: Queue;
 	browserMode: string;
 	canShowWindow: boolean;
-	/** What is still to set up, as a few words each. */
-	setup: string[];
+	accounts: AccountsState;
+	needsComment: boolean;
 	onOpenSettings: () => void;
-	onAdd: (links: string[]) => Promise<number>;
+	onAdd: (links: string[]) => Promise<Enqueued>;
 }) {
 	const [text, setText] = useState('');
 	const [adding, setAdding] = useState(false);
@@ -1109,6 +1138,16 @@ function DownloadsPanel({
 		return () => clearTimeout(timer);
 	}, [said, adding]);
 
+	const signedOut = isSignedOut(accounts.logins?.soundcloud);
+	const signingIn = accounts.waiting === 'soundcloud';
+
+	/** Links the server refused go back in the bar, ready to send again. */
+	const askToSignIn = (blocked?: string[]) => {
+		if (blocked) setText(blocked.join('\n'));
+		setSaid({ text: 'Sign in to SoundCloud first', tone: 'error' });
+		void accounts.load();
+	};
+
 	const loadPlaylist = (link: string) =>
 		api<Playlist>(`/api/playlist?url=${encodeURIComponent(link)}`);
 
@@ -1127,6 +1166,10 @@ function DownloadsPanel({
 						tone: 'done',
 					});
 				} catch (error) {
+					if (isLoginRequired(error)) {
+						askToSignIn();
+						return;
+					}
 					setSaid({
 						text: `Could not load the playlist. ${errorText(error)}`,
 						tone: 'error',
@@ -1148,7 +1191,11 @@ function DownloadsPanel({
 				}
 				try {
 					tracks.push(...(await loadPlaylist(link)).tracks.map((t) => t.url));
-				} catch {
+				} catch (error) {
+					if (isLoginRequired(error)) {
+						askToSignIn();
+						return;
+					}
 					lost++;
 				}
 			}
@@ -1160,7 +1207,11 @@ function DownloadsPanel({
 			setSaid({
 				text: `Adding ${tracks.length} track${tracks.length === 1 ? '' : 's'}`,
 			});
-			const added = await onAdd(tracks);
+			const { added, blocked } = await onAdd(tracks);
+			if (blocked.length) {
+				askToSignIn(blocked);
+				return;
+			}
 			setSaid({
 				text:
 					added === tracks.length && !lost
@@ -1210,9 +1261,30 @@ function DownloadsPanel({
 									: 'Add'
 						}
 					/>
-					{setup.length > 0 && (
+					{(signedOut || signingIn) && (
 						<p className="dl-setup" role="status">
-							<span>Before the first download: {setup.join(' and ')}.</span>
+							<span>
+								{signingIn
+									? 'Finish signing in in the browser window that opened.'
+									: accounts.logins?.soundcloud === 'invalid'
+										? 'Your SoundCloud sign-in no longer works. Sign in again to download.'
+										: 'Sign in to SoundCloud to download.'}
+							</span>
+							<button
+								type="button"
+								className="btn-primary btn-small"
+								disabled={accounts.waiting !== null}
+								aria-busy={signingIn}
+								onClick={() => void accounts.signIn('soundcloud')}
+							>
+								<LogIn />
+								{signingIn ? 'Signing in' : 'Sign in'}
+							</button>
+						</p>
+					)}
+					{needsComment && (
+						<p className="dl-setup" role="status">
+							<span>Set the comment that gates post for you.</span>
 							<button
 								type="button"
 								className="btn-text btn-small"
@@ -1233,7 +1305,11 @@ function DownloadsPanel({
 							onAdd={async (tracks) => {
 								setPlaylist(null);
 								setSaid({ text: `Adding ${tracks.length} tracks` });
-								const added = await onAdd(tracks);
+								const { added, blocked } = await onAdd(tracks);
+								if (blocked.length) {
+									askToSignIn(blocked);
+									return;
+								}
 								setSaid({ text: `Added ${added}`, tone: 'done' });
 							}}
 						/>
@@ -1821,17 +1897,18 @@ const PROVIDERS: { id: Provider; name: string; hint: string }[] = [
 ];
 
 /**
- * SoundCloud and Spotify sign-in. A sign-in opens a browser window on this
- * computer; the card waits for it and says how it went.
+ * SoundCloud and Spotify sign-in, shared by Downloads and Settings. A sign-in
+ * opens a browser window on this computer; this waits for it and says how it
+ * went.
  */
-function Accounts() {
+function useAccounts() {
 	const [logins, setLogins] = useState<Logins | null>(null);
 	const [starting, setStarting] = useState<Provider | null>(null);
 	const waiting = logins?.signingIn ?? starting;
 	// Set while a sign-in is open, so its result is told once when it ends.
 	const wasOpen = useRef(false);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (quiet = true) => {
 		try {
 			const next = await api<Logins>('/api/logins');
 			setLogins(next);
@@ -1847,15 +1924,13 @@ function Accounts() {
 					});
 			}
 		} catch (error) {
+			// The server may be restarting; the queue says so on its own.
+			if (quiet) return;
 			toast.error('Could not check the accounts', {
 				description: errorText(error),
 			});
 		}
 	}, []);
-
-	useEffect(() => {
-		void load();
-	}, [load]);
 
 	// Poll while a sign-in window is open.
 	useEffect(() => {
@@ -1864,21 +1939,31 @@ function Accounts() {
 		return () => window.clearInterval(timer);
 	}, [logins?.signingIn, load]);
 
-	const signIn = async (provider: Provider) => {
-		setStarting(provider);
-		try {
-			await postJson(`/api/logins/${provider}`, {});
-			wasOpen.current = true;
-		} catch (error) {
-			toast.error('Could not start the sign-in', {
-				description: errorText(error),
-			});
-		} finally {
-			setStarting(null);
-			await load();
-		}
-	};
+	const signIn = useCallback(
+		async (provider: Provider) => {
+			setStarting(provider);
+			try {
+				await postJson(`/api/logins/${provider}`, {});
+				wasOpen.current = true;
+			} catch (error) {
+				toast.error('Could not start the sign-in', {
+					description: errorText(error),
+				});
+			} finally {
+				await load(false);
+				setStarting(null);
+			}
+		},
+		[load],
+	);
 
+	return { logins, waiting, load, signIn };
+}
+
+type AccountsState = ReturnType<typeof useAccounts>;
+
+function Accounts({ accounts }: { accounts: AccountsState }) {
+	const { logins, waiting, signIn } = accounts;
 	return (
 		<>
 			{PROVIDERS.map(({ id, name, hint }) => {
@@ -2517,9 +2602,11 @@ function SettingsPanel({
 	setReviewTags,
 	offerCleanup,
 	setOfferCleanup,
+	accounts,
 	onSetupChanged,
 }: {
 	browserModes: string[];
+	accounts: AccountsState;
 	onSetupChanged: () => void;
 	format: Format;
 	setFormat: (value: Format) => void;
@@ -2740,7 +2827,7 @@ function SettingsPanel({
 			</div>
 
 			<div className="desk-card desk-settings-card">
-				<Accounts />
+				<Accounts accounts={accounts} />
 				<section className="desk-setting desk-switch-row">
 					<div className="desk-switch-text">
 						<label className="desk-subtitle" htmlFor="offer-cleanup">

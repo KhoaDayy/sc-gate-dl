@@ -54,7 +54,7 @@ Downloads go to the library folder. It starts as `Music/sc-gate-dl` in your home
 | ![Browser while downloading: Hidden (headless) or Visible](images/desktop-browser-setting.jpg) | ![A download that failed hidden, with Try with the window shown](images/desktop-retry-visible.jpg) |
 | **Headless or visible.** Pick how the gates' browser runs. | **When a gate refuses a hidden browser.** Try it again with the window shown, once, without changing the setting. |
 | ![Settings: Gate details, other accounts and network](images/desktop-gate-details.jpg) | ![Downloads saying what is left to set up](images/desktop-setup-banner.jpg) |
-| **Gate details.** Everything `.env` held, set here. A saved proxy is never shown again; type to replace it or *Clear* it. | **First run.** Until you sign in and add a comment, Downloads says what is left and opens Settings. |
+| **Gate details.** Everything `.env` held, set here. A saved proxy is never shown again; type to replace it or *Clear* it. | **First run.** Downloads only start once you are signed in to SoundCloud: until then, *Sign in* sits under the link bar and links you add stay in the bar. It also says when the gates' comment is missing. |
 | ![The island: Track cleaned up](images/desktop-island-cleaned.jpg) | ![A message after the server restarted](images/desktop-crash-notice.jpg) |
 | **Done.** The island says what was undone, then goes back to the downloads. | **After a crash.** The app restarts the server by itself and says why it stopped; while it is gone, a message says it is reconnecting. |
 | ![Search with a track downloading](images/desktop-search.jpg) | ![The sidebar folded to icons](images/desktop-collapsed.jpg) |

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	apiError,
 	appUpdates,
 	type ConfigField,
 	cleanupSummary,
@@ -8,7 +9,9 @@ import {
 	formatFinishedAt,
 	formatTrackDuration,
 	type HistoryEntry,
+	isLoginRequired,
 	isPlaylistLink,
+	isSignedOut,
 	loginView,
 	newlyFinished,
 	parseInline,
@@ -341,5 +344,29 @@ describe('release notes', () => {
 			{ kind: 'para', inline: [{ kind: 'text', text: 'one two' }] },
 			{ kind: 'para', inline: [{ kind: 'text', text: 'three' }] },
 		]);
+	});
+});
+
+describe('sign-in needed', () => {
+	test('is told apart from other refused calls, and keeps the message', async () => {
+		const refused = await apiError(
+			Response.json(
+				{ error: 'Sign in first', code: 'SOUNDCLOUD_LOGIN_REQUIRED' },
+				{ status: 401 },
+			),
+		);
+		expect(refused.message).toBe('Sign in first');
+		expect(isLoginRequired(refused)).toBe(true);
+		expect(
+			isLoginRequired(await apiError(new Response('no', { status: 401 }))),
+		).toBe(false);
+	});
+
+	test('only a missing or refused login counts as signed out', () => {
+		expect(isSignedOut('missing')).toBe(true);
+		expect(isSignedOut('invalid')).toBe(true);
+		expect(isSignedOut('unverifiable')).toBe(false);
+		expect(isSignedOut('valid')).toBe(false);
+		expect(isSignedOut(undefined)).toBe(false);
 	});
 });

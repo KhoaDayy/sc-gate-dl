@@ -28,6 +28,8 @@ Create a job with `POST /api/job`:
 | `reviewTags` | `true` stops the job for a [tag review](#-reviewing-tags). Needs a `destination`. |
 | `skipAutomaticGateFetch` | `true` skips the gate lookup (when no creator-enabled SoundCloud download is available), so the job waits for a gate link. |
 
+Downloads need a SoundCloud login. Without one, or when SoundCloud no longer accepts it, `POST /api/job` and `POST /api/job/:id/start` answer 401 with `{ "error": "…", "code": "SOUNDCLOUD_LOGIN_REQUIRED" }` and create or start nothing. When SoundCloud cannot be reached to check the login, the request goes through.
+
 The response has the `jobId`, the track, the gate it found (`gateUrl`), and `needsGateUrl` when there is none (stage `waiting_gate`). `GET /api/job/:id` returns the job, and `GET /api/job/:id/events` streams its progress as server-sent events. For compatibility with older clients, the server also accepts `skipAutomaticHypedditFetch`, `POST /api/job/:id/hypeddit`, and `{ "hypedditUrl": "…" }`, and still includes `hypedditUrl` and `needsHypedditUrl` in responses.
 
 A job created with `"destination": "library"` starts as soon as sc-gate-dl knows the source (if `needsGateUrl` is `true`, send `POST /api/job/:id/gate` and then `POST /api/job/:id/start`). It tags the file with SoundCloud's metadata and artwork and moves it to `SC_GATE_DL_LIBRARY_DIR` as `Artist - Title`. It never replaces a file and names a second copy `Artist - Title (2)`. A job with `"destination": "client"` runs the same way but keeps the file for `GET /api/job/:id/file`. A job without a `destination`, like the ones the Web UI creates, waits for `POST /api/job/:id/start`.

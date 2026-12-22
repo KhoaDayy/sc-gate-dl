@@ -163,6 +163,35 @@ export function filterHistory(
 	);
 }
 
+/** The code the server sends when a download needs a SoundCloud sign-in. */
+const LOGIN_REQUIRED_CODE = 'SOUNDCLOUD_LOGIN_REQUIRED';
+
+/** A refused API call, with the server's error code when it sent one. */
+export class ApiError extends Error {
+	readonly code: string | null;
+	constructor(message: string, code: string | null) {
+		super(message);
+		this.name = 'ApiError';
+		this.code = code;
+	}
+}
+
+export async function apiError(response: Response): Promise<ApiError> {
+	const body = (await response
+		.clone()
+		.json()
+		.catch(() => null)) as { code?: unknown } | null;
+	return new ApiError(
+		await responseError(response),
+		typeof body?.code === 'string' ? body.code : null,
+	);
+}
+
+/** True when a call was refused because nobody is signed in to SoundCloud. */
+export function isLoginRequired(error: unknown): boolean {
+	return error instanceof ApiError && error.code === LOGIN_REQUIRED_CODE;
+}
+
 /** Error text from an API response body. */
 export async function responseError(response: Response): Promise<string> {
 	try {
@@ -203,6 +232,11 @@ export function loginView(state: SoundcloudLogin | SpotifyLogin): {
 	if (state === 'missing')
 		return { label: 'Not signed in', group: 'needs-you', action: 'Sign in' };
 	return { label: 'Signed out', group: 'failed', action: 'Sign in again' };
+}
+
+/** True when the server refuses downloads until someone signs in. */
+export function isSignedOut(state: SoundcloudLogin | undefined): boolean {
+	return state === 'missing' || state === 'invalid';
 }
 
 /** What `/api/soundcloud/cleanup` and a track's cleanup answer. */
