@@ -11,6 +11,7 @@ import {
 	Layers,
 	LayoutList,
 	LogIn,
+	Music2,
 	RotateCcw,
 	Settings,
 	Trash2,
@@ -39,17 +40,22 @@ import {
 	type AppConfig,
 	type AppRelease,
 	type AppUpdates,
+	apiError,
 	appUpdates,
 	type CleanupResult,
 	type ConfigField,
 	cleanupSummary,
 	configChanges,
 	filterHistory,
-	formatFinishedAt,
+	formatTime,
 	formatTrackDuration,
+	groupByDay,
 	type HistoryEntry,
+	isLoginRequired,
 	isPlaylistLink,
 	isQueueItemBusy,
+	isSignedOut,
+	isWaitingToStart,
 	type Logins,
 	loginView,
 	type NoteBlock,
@@ -65,6 +71,7 @@ import {
 	releaseStatus,
 	responseError,
 	runningLabel,
+	sortQueue,
 	type UpdateState,
 } from './desktopApi';
 import { CommandButton } from './motion/CommandButton';
@@ -150,7 +157,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 			? { 'Content-Type': 'application/json', ...init.headers }
 			: init?.headers,
 	});
-	if (!response.ok) throw new Error(await responseError(response));
+	if (!response.ok) throw await apiError(response);
 	return (await response.json()) as T;
 }
 
@@ -178,7 +185,9 @@ function Artwork({ url }: { url: string | null }) {
 			onError={() => setFailed(true)}
 		/>
 	) : (
-		<span className="desk-art" aria-hidden="true" />
+		<span className="desk-art desk-art-empty" aria-hidden="true">
+			<Music2 />
+		</span>
 	);
 }
 
@@ -200,6 +209,13 @@ async function revealInFolder(
 	} catch (error) {
 		toast.error('Could not open the folder', { description: errorText(error) });
 	}
+}
+
+/** What became of links sent to the queue. */
+interface Enqueued {
+	added: number;
+	/** Links not sent, because SoundCloud needs a sign-in first. */
+	blocked: string[];
 }
 
 /** The desktop app: the Web UI plus queue, playlist, history and settings. */
@@ -304,8 +320,10 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 		},
 	};
 
+	const accounts = useAccounts();
+	const { load: loadAccounts, signIn } = accounts;
 	const enqueue = useCallback(
-		async (links: string[], quiet = false): Promise<number> => {
+		async (links: string[], quiet = false): Promise<Enqueued> => {
 			let added = 0;
 			const toastId = quiet
 				? undefined
@@ -328,7 +346,21 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						reviewTags,
 					});
 					added++;
-				} catch {
+				} catch (error) {
+					if (isLoginRequired(error)) {
+						// The rest would be refused too: stop, and offer the sign-in.
+						void loadAccounts();
+						if (toastId !== undefined)
+							toast.error('Sign in to SoundCloud first', {
+								id: toastId,
+								description: errorText(error),
+								action: {
+									label: 'Sign in',
+									onClick: () => void signIn('soundcloud'),
+								},
+							});
+						return { added, blocked: links.slice(index) };
+					}
 					// A track that fails to load still shows up in the list as failed.
 				}
 				void queue.refresh();
@@ -340,14 +372,21 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 						: `Added ${added} of ${links.length} to downloads`,
 					{ id: toastId },
 				);
-			return added;
+			return { added, blocked: [] };
 		},
-		[format, settings.browserMode, reviewTags, queue.refresh],
+		[
+			format,
+			settings.browserMode,
+			reviewTags,
+			queue.refresh,
+			loadAccounts,
+			signIn,
+		],
 	);
 
 	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
 	const cleanup = useTrackCleanup(queue.items, offerCleanup);
-	const setup = useSetup(view);
+	const setup = useSetup(view, accounts);
 	const activeCount = visible.filter((item) =>
 		isQueueItemBusy(item.stage),
 	).length;
@@ -450,13 +489,15 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 							queue={queue}
 							browserMode={settings.browserMode}
 							canShowWindow={browserModes.includes('headed')}
-							setup={setup.needs}
+							accounts={accounts}
+							needsComment={setup.needsComment}
 							onOpenSettings={() => setView('settings')}
 							onAdd={(links) => enqueue(links, true)}
 						/>
 					)}
 					{view === 'history' && (
 						<HistoryPanel
+							onGoToDownloads={() => setView('downloads')}
 							onDownloadAgain={async (link) => {
 								setView('downloads');
 								await enqueue([link]);
@@ -466,6 +507,7 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 					{view === 'settings' && (
 						<SettingsPanel
 							browserModes={browserModes}
+							accounts={accounts}
 							onSetupChanged={setup.refresh}
 							{...settings}
 						/>
@@ -477,34 +519,27 @@ function DesktopLayout({ browserModes }: { browserModes: string[] }) {
 }
 
 /**
- * What still needs setting up before a download can run: a SoundCloud
- * sign-in and a comment. Checked again whenever the view changes.
+ * Whether the comment gates post is still missing. The comment and the
+ * accounts are checked again whenever the view changes.
  */
-function useSetup(view: View): { needs: string[]; refresh: () => void } {
-	const [needs, setNeeds] = useState<string[]>([]);
+function useSetup(
+	view: View,
+	accounts: AccountsState,
+): { needsComment: boolean; refresh: () => void } {
+	const [needsComment, setNeedsComment] = useState(false);
 	const refresh = useCallback(() => {
-		void (async () => {
-			try {
-				const [config, logins] = await Promise.all([
-					api<{ missing: string[] }>('/api/config'),
-					api<Logins>('/api/logins'),
-				]);
-				const next: string[] = [];
-				if (logins.soundcloud === 'missing' || logins.soundcloud === 'invalid')
-					next.push('sign in to SoundCloud');
-				if (config.missing.includes('SC_COMMENT'))
-					next.push('add a SoundCloud comment');
-				setNeeds(next);
-			} catch {
-				// Older server, or restarting: say nothing.
-			}
-		})();
+		void api<{ missing: string[] }>('/api/config')
+			.then(({ missing }) => setNeedsComment(missing.includes('SC_COMMENT')))
+			// Older server, or restarting: say nothing.
+			.catch(() => {});
 	}, []);
+	const { load } = accounts;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: checked again on each view change.
 	useEffect(() => {
 		refresh();
-	}, [refresh, view]);
-	return { needs, refresh };
+		void load();
+	}, [refresh, load, view]);
+	return { needsComment, refresh };
 }
 
 const OFFLINE_TOAST = 'server-offline';
@@ -824,7 +859,9 @@ function StatusIsland({
 	let shape: IslandShape;
 	let label: string;
 	const first = needs[0];
-	const lead = running[0];
+	// Name the one being worked on, not one that waits for it.
+	const lead =
+		running.find((item) => !isWaitingToStart(item.stage)) ?? running[0];
 	const { phase, offered } = cleanup;
 	const offer = offered[offered.length - 1];
 	if (phase.kind === 'working') {
@@ -1025,17 +1062,18 @@ function DownloadsPanel({
 	queue,
 	browserMode,
 	canShowWindow,
-	setup,
+	accounts,
+	needsComment,
 	onOpenSettings,
 	onAdd,
 }: {
 	queue: Queue;
 	browserMode: string;
 	canShowWindow: boolean;
-	/** What is still to set up, as a few words each. */
-	setup: string[];
+	accounts: AccountsState;
+	needsComment: boolean;
 	onOpenSettings: () => void;
-	onAdd: (links: string[]) => Promise<number>;
+	onAdd: (links: string[]) => Promise<Enqueued>;
 }) {
 	const [text, setText] = useState('');
 	const [adding, setAdding] = useState(false);
@@ -1048,13 +1086,8 @@ function DownloadsPanel({
 	const playlists = links.filter(isPlaylistLink);
 	// One playlist on its own opens the track picker instead of adding all.
 	const picksTracks = links.length === 1 && playlists.length === 1;
-	const visible = queue.items
-		.filter((item) => !queue.hidden.has(item.id))
-		.reverse();
-	const order = { 'needs-you': 0, failed: 0, active: 1, done: 2 } as const;
-	const sorted = [...visible].sort(
-		(a, b) => order[queueGroup(a.stage)] - order[queueGroup(b.stage)],
-	);
+	const visible = queue.items.filter((item) => !queue.hidden.has(item.id));
+	const sorted = sortQueue(visible);
 	const needsYou = visible.filter((item) => {
 		const group = queueGroup(item.stage);
 		return group === 'needs-you' || group === 'failed';
@@ -1109,6 +1142,16 @@ function DownloadsPanel({
 		return () => clearTimeout(timer);
 	}, [said, adding]);
 
+	const signedOut = isSignedOut(accounts.logins?.soundcloud);
+	const signingIn = accounts.waiting === 'soundcloud';
+
+	/** Links the server refused go back in the bar, ready to send again. */
+	const askToSignIn = (blocked?: string[]) => {
+		if (blocked) setText(blocked.join('\n'));
+		setSaid({ text: 'Sign in to SoundCloud first', tone: 'error' });
+		void accounts.load();
+	};
+
 	const loadPlaylist = (link: string) =>
 		api<Playlist>(`/api/playlist?url=${encodeURIComponent(link)}`);
 
@@ -1127,6 +1170,10 @@ function DownloadsPanel({
 						tone: 'done',
 					});
 				} catch (error) {
+					if (isLoginRequired(error)) {
+						askToSignIn();
+						return;
+					}
 					setSaid({
 						text: `Could not load the playlist. ${errorText(error)}`,
 						tone: 'error',
@@ -1148,7 +1195,11 @@ function DownloadsPanel({
 				}
 				try {
 					tracks.push(...(await loadPlaylist(link)).tracks.map((t) => t.url));
-				} catch {
+				} catch (error) {
+					if (isLoginRequired(error)) {
+						askToSignIn();
+						return;
+					}
 					lost++;
 				}
 			}
@@ -1160,7 +1211,11 @@ function DownloadsPanel({
 			setSaid({
 				text: `Adding ${tracks.length} track${tracks.length === 1 ? '' : 's'}`,
 			});
-			const added = await onAdd(tracks);
+			const { added, blocked } = await onAdd(tracks);
+			if (blocked.length) {
+				askToSignIn(blocked);
+				return;
+			}
 			setSaid({
 				text:
 					added === tracks.length && !lost
@@ -1210,9 +1265,30 @@ function DownloadsPanel({
 									: 'Add'
 						}
 					/>
-					{setup.length > 0 && (
+					{(signedOut || signingIn) && (
 						<p className="dl-setup" role="status">
-							<span>Before the first download: {setup.join(' and ')}.</span>
+							<span>
+								{signingIn
+									? 'Finish signing in in the browser window that opened.'
+									: accounts.logins?.soundcloud === 'invalid'
+										? 'Your SoundCloud sign-in no longer works. Sign in again to download.'
+										: 'Sign in to SoundCloud to download.'}
+							</span>
+							<button
+								type="button"
+								className="btn-primary btn-small"
+								disabled={accounts.waiting !== null}
+								aria-busy={signingIn}
+								onClick={() => void accounts.signIn('soundcloud')}
+							>
+								<LogIn />
+								{signingIn ? 'Signing in' : 'Sign in'}
+							</button>
+						</p>
+					)}
+					{needsComment && (
+						<p className="dl-setup" role="status">
+							<span>Set the comment that gates post for you.</span>
 							<button
 								type="button"
 								className="btn-text btn-small"
@@ -1233,7 +1309,11 @@ function DownloadsPanel({
 							onAdd={async (tracks) => {
 								setPlaylist(null);
 								setSaid({ text: `Adding ${tracks.length} tracks` });
-								const added = await onAdd(tracks);
+								const { added, blocked } = await onAdd(tracks);
+								if (blocked.length) {
+									askToSignIn(blocked);
+									return;
+								}
 								setSaid({ text: `Added ${added}`, tone: 'done' });
 							}}
 						/>
@@ -1288,12 +1368,14 @@ function needsLabel(stage: QueueItem['stage']): string {
 	return stage === 'waiting_metadata' ? 'Check the tags' : 'Needs a gate link';
 }
 
-const GROUP_LABEL: Record<ReturnType<typeof queueGroup>, string> = {
-	active: 'Working',
-	'needs-you': 'Needs a gate link',
-	done: 'Saved',
-	failed: 'Failed',
-};
+/** A row's chip: the step it is on, or how it ended. */
+function stageLabel(stage: QueueItem['stage']): string {
+	const group = queueGroup(stage);
+	if (group === 'active') return runningLabel(stage);
+	if (group === 'needs-you') return needsLabel(stage);
+	if (group === 'done') return 'Saved';
+	return stage === 'cancelled' ? 'Cancelled' : 'Failed';
+}
 
 /** A download as an expand card: the row opens into its details. */
 function QueueRow({
@@ -1352,8 +1434,16 @@ function QueueRow({
 		}
 	};
 
+	const waiting = isWaitingToStart(item.stage);
+	const working = group === 'active' && !waiting;
+	const chip =
+		waiting || item.stage === 'cancelled' ? 'idle' : (group as string);
 	const detail =
-		group === 'failed' ? (item.error ?? item.message) : item.message;
+		item.stage === 'waiting_gate'
+			? 'No gate link was found for this track. If you know it, paste it here.'
+			: group === 'failed'
+				? (item.error ?? item.message)
+				: item.message;
 	const panelId = `row-more-${item.id}`;
 
 	return (
@@ -1380,16 +1470,13 @@ function QueueRow({
 					</span>
 					<span className="desk-row-sub">
 						{item.artist && <span>{item.artist}</span>}
-						<span className="desk-status" data-group={group}>
-							<ScrambleText
-								text={
-									group === 'needs-you'
-										? needsLabel(item.stage)
-										: GROUP_LABEL[group]
-								}
-							/>
+						<span className="desk-status" data-group={chip}>
+							<ScrambleText text={stageLabel(item.stage)} />
 						</span>
-						{group === 'active' && (
+						{item.stage === 'error' && !open && detail && (
+							<span className="desk-row-detail">{detail}</span>
+						)}
+						{working && (
 							<span className="desk-row-detail">
 								{Math.round(item.percent)}%
 							</span>
@@ -1397,7 +1484,7 @@ function QueueRow({
 					</span>
 				</span>
 				<ChevronDown className="dl-chevron" aria-hidden="true" />
-				{group === 'active' && (
+				{working && (
 					<span
 						className="desk-meter"
 						role="progressbar"
@@ -1821,17 +1908,18 @@ const PROVIDERS: { id: Provider; name: string; hint: string }[] = [
 ];
 
 /**
- * SoundCloud and Spotify sign-in. A sign-in opens a browser window on this
- * computer; the card waits for it and says how it went.
+ * SoundCloud and Spotify sign-in, shared by Downloads and Settings. A sign-in
+ * opens a browser window on this computer; this waits for it and says how it
+ * went.
  */
-function Accounts() {
+function useAccounts() {
 	const [logins, setLogins] = useState<Logins | null>(null);
 	const [starting, setStarting] = useState<Provider | null>(null);
 	const waiting = logins?.signingIn ?? starting;
 	// Set while a sign-in is open, so its result is told once when it ends.
 	const wasOpen = useRef(false);
 
-	const load = useCallback(async () => {
+	const load = useCallback(async (quiet = true) => {
 		try {
 			const next = await api<Logins>('/api/logins');
 			setLogins(next);
@@ -1847,15 +1935,13 @@ function Accounts() {
 					});
 			}
 		} catch (error) {
+			// The server may be restarting; the queue says so on its own.
+			if (quiet) return;
 			toast.error('Could not check the accounts', {
 				description: errorText(error),
 			});
 		}
 	}, []);
-
-	useEffect(() => {
-		void load();
-	}, [load]);
 
 	// Poll while a sign-in window is open.
 	useEffect(() => {
@@ -1864,21 +1950,31 @@ function Accounts() {
 		return () => window.clearInterval(timer);
 	}, [logins?.signingIn, load]);
 
-	const signIn = async (provider: Provider) => {
-		setStarting(provider);
-		try {
-			await postJson(`/api/logins/${provider}`, {});
-			wasOpen.current = true;
-		} catch (error) {
-			toast.error('Could not start the sign-in', {
-				description: errorText(error),
-			});
-		} finally {
-			setStarting(null);
-			await load();
-		}
-	};
+	const signIn = useCallback(
+		async (provider: Provider) => {
+			setStarting(provider);
+			try {
+				await postJson(`/api/logins/${provider}`, {});
+				wasOpen.current = true;
+			} catch (error) {
+				toast.error('Could not start the sign-in', {
+					description: errorText(error),
+				});
+			} finally {
+				await load(false);
+				setStarting(null);
+			}
+		},
+		[load],
+	);
 
+	return { logins, waiting, load, signIn };
+}
+
+type AccountsState = ReturnType<typeof useAccounts>;
+
+function Accounts({ accounts }: { accounts: AccountsState }) {
+	const { logins, waiting, signIn } = accounts;
 	return (
 		<>
 			{PROVIDERS.map(({ id, name, hint }) => {
@@ -2320,7 +2416,9 @@ const HISTORY_STATUSES: {
 
 function HistoryPanel({
 	onDownloadAgain,
+	onGoToDownloads,
 }: {
+	onGoToDownloads: () => void;
 	onDownloadAgain: (link: string) => Promise<void>;
 }) {
 	const panel = useRef<HTMLElement>(null);
@@ -2383,127 +2481,213 @@ function HistoryPanel({
 				Clearing forgets every entry. Files in the library folder stay.
 			</p>
 
-			<div className="desk-filters">
-				<label className="visually-hidden" htmlFor="history-search">
-					Search history
-				</label>
-				<input
-					id="history-search"
-					type="search"
-					className="desk-input"
-					placeholder="Search title, artist or link"
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-				/>
-				<SegmentedControl
-					label="Status"
-					value={status}
-					onChange={setStatus}
-					options={HISTORY_STATUSES}
-					caption={(value) => {
-						const n = filterHistory(entries ?? [], query, value).length;
-						const noun =
-							value === 'all'
-								? n === 1
-									? 'download'
-									: 'downloads'
-								: (
-										HISTORY_STATUSES.find((o) => o.value === value)?.label ?? ''
-									).toLowerCase();
-						return (
-							<>
-								<b>{n}</b> {noun}
-							</>
-						);
-					}}
-				/>
-			</div>
+			{entries && entries.length > 0 && (
+				<div className="desk-filters">
+					<label className="visually-hidden" htmlFor="history-search">
+						Search history
+					</label>
+					<input
+						id="history-search"
+						type="search"
+						className="desk-input"
+						placeholder="Search title, artist or link"
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+					/>
+					<SegmentedControl
+						label="Status"
+						value={status}
+						onChange={setStatus}
+						options={HISTORY_STATUSES}
+						caption={(value) => {
+							const n = filterHistory(entries ?? [], query, value).length;
+							const noun =
+								value === 'all'
+									? n === 1
+										? 'download'
+										: 'downloads'
+									: (
+											HISTORY_STATUSES.find((o) => o.value === value)?.label ??
+											''
+										).toLowerCase();
+							return (
+								<>
+									<b>{n}</b> {noun}
+								</>
+							);
+						}}
+					/>
+				</div>
+			)}
 
 			{entries === null ? (
 				<p className="desk-card desk-empty">Loading</p>
+			) : entries.length === 0 ? (
+				<div className="desk-card desk-empty">
+					<p>
+						Nothing here yet. Downloads are listed once they finish, saved or
+						not.
+					</p>
+					<button
+						type="button"
+						className="btn-primary btn-small"
+						onClick={onGoToDownloads}
+					>
+						<Download />
+						Go to Downloads
+					</button>
+				</div>
 			) : shown.length === 0 ? (
-				<p className="desk-card desk-empty">
-					{entries.length === 0
-						? 'Finished downloads show up here.'
-						: 'No entries match.'}
-				</p>
+				<div className="desk-card desk-empty">
+					<p>No downloads match.</p>
+					<button
+						type="button"
+						className="btn-secondary btn-small"
+						onClick={() => {
+							setQuery('');
+							setStatus('all');
+						}}
+					>
+						Show all
+					</button>
+				</div>
 			) : (
-				<ol className="desk-card desk-list desk-history-list">
-					{shown.map((entry) => {
-						const group =
-							entry.status === 'ready' ? 'done' : ('failed' as const);
-						return (
-							<li key={entry.id} className="desk-row" data-group={group}>
-								<Artwork url={entry.artworkUrl} />
-								<div className="desk-row-main">
-									<p className="desk-row-title">
-										<a
-											href={entry.soundcloudUrl}
-											target="_blank"
-											rel="noreferrer"
-										>
-											{entry.title ?? entry.soundcloudUrl}
-										</a>
-									</p>
-									<p className="desk-row-sub">
-										{entry.artist && <span>{entry.artist}</span>}
-										<span className="desk-status" data-group={group}>
-											{entry.status === 'ready'
-												? 'Saved'
-												: entry.status === 'error'
-													? 'Failed'
-													: 'Cancelled'}
-										</span>
-										<span className="desk-row-detail">
-											{entry.status === 'error' ? entry.error : entry.filename}
-										</span>
-									</p>
-								</div>
-								<span className="desk-duration">
-									{formatFinishedAt(entry.finishedAt)}
-								</span>
-								<div className="desk-row-actions">
-									<CopyButton
-										text={entry.soundcloudUrl}
-										label="Copy link"
-										copiedLabel="Copied"
-										ariaLabel={`Copy the SoundCloud link of ${entry.title ?? 'this track'}`}
-									/>
-									{entry.status === 'ready' && entry.filename ? (
-										<button
-											type="button"
-											className="btn-text"
-											onClick={() =>
-												void revealInFolder(entry.filename, entry.libraryDir)
-											}
-										>
-											Show in folder
-										</button>
-									) : (
-										<button
-											type="button"
-											className="btn-text"
-											onClick={() => void onDownloadAgain(entry.soundcloudUrl)}
-										>
-											Try again
-										</button>
-									)}
-									<button
-										type="button"
-										className="btn-icon"
-										aria-label="Remove from history"
-										title="Remove from history"
-										onClick={() => void remove(entry.id)}
-									>
-										<X />
-									</button>
-								</div>
-							</li>
-						);
-					})}
-				</ol>
+				groupByDay(shown).map(({ day, entries: finished }) => (
+					<section key={day} className="desk-day" aria-label={day}>
+						<h2 className="desk-day-title">{day}</h2>
+						<ol className="desk-card desk-list">
+							{finished.map((entry) => (
+								<HistoryRow
+									key={entry.id}
+									entry={entry}
+									onDownloadAgain={onDownloadAgain}
+									onRemove={() => void remove(entry.id)}
+								/>
+							))}
+						</ol>
+					</section>
+				))
 			)}
 		</section>
+	);
+}
+
+function HistoryRow({
+	entry,
+	onDownloadAgain,
+	onRemove,
+}: {
+	entry: HistoryEntry;
+	onDownloadAgain: (link: string) => Promise<void>;
+	onRemove: () => void;
+}) {
+	const [group, label] = (
+		{
+			ready: ['done', 'Saved'],
+			error: ['failed', 'Failed'],
+			cancelled: ['idle', 'Cancelled'],
+		} as const
+	)[entry.status];
+	const detail = entry.status === 'error' ? entry.error : entry.filename;
+	const saved = entry.status === 'ready' && entry.filename;
+	const action = saved ? 'Show in folder' : 'Try again';
+	return (
+		<li className="desk-row" data-group={group}>
+			<Artwork url={entry.artworkUrl} />
+			<div className="desk-row-main">
+				<p className="desk-row-title">
+					<a href={entry.soundcloudUrl} target="_blank" rel="noreferrer">
+						{entry.title ?? entry.soundcloudUrl}
+					</a>
+				</p>
+				<p className="desk-row-sub">
+					{entry.artist && <span>{entry.artist}</span>}
+					<span className="desk-status" data-group={group}>
+						{label}
+					</span>
+					{detail && (
+						<span className="desk-row-detail" title={detail}>
+							{detail}
+						</span>
+					)}
+				</p>
+			</div>
+			<span className="desk-duration">{formatTime(entry.finishedAt)}</span>
+			<div className="desk-row-actions">
+				<button
+					type="button"
+					className="btn-text btn-small desk-row-action"
+					aria-label={action}
+					title={action}
+					onClick={() =>
+						void (saved
+							? revealInFolder(entry.filename, entry.libraryDir)
+							: onDownloadAgain(entry.soundcloudUrl))
+					}
+				>
+					{saved ? <FolderOpen /> : <RotateCcw />}
+					<span>{action}</span>
+				</button>
+				<CopyButton
+					iconOnly
+					text={entry.soundcloudUrl}
+					label="Copy link"
+					copiedLabel="Copied"
+					ariaLabel={`Copy the SoundCloud link of ${entry.title ?? 'this track'}`}
+				/>
+				<button
+					type="button"
+					className="btn-icon"
+					aria-label="Remove from history"
+					title="Remove from history"
+					onClick={onRemove}
+				>
+					<X />
+				</button>
+			</div>
+		</li>
+	);
+}
+
+const SETTINGS_SECTIONS = [
+	{ id: 'library', label: 'Library' },
+	{ id: 'downloading', label: 'Downloading' },
+	{ id: 'accounts', label: 'Accounts' },
+	{ id: 'gate-details', label: 'Gate details' },
+	{ id: 'app-updates', label: 'Updates' },
+];
+
+/** Jumps between the settings' cards, and marks the one being read. */
+function SettingsNav() {
+	const [current, setCurrent] = useState('library');
+	useEffect(() => {
+		const update = () => {
+			const atEnd =
+				window.scrollY > 0 &&
+				window.innerHeight + window.scrollY >=
+					document.documentElement.scrollHeight - 2;
+			const passed = SETTINGS_SECTIONS.filter(({ id }) => {
+				const top = document.getElementById(id)?.getBoundingClientRect().top;
+				return top !== undefined && top <= 160;
+			});
+			const next = atEnd ? SETTINGS_SECTIONS.at(-1) : passed.at(-1);
+			setCurrent(next?.id ?? 'library');
+		};
+		window.addEventListener('scroll', update, { passive: true });
+		return () => window.removeEventListener('scroll', update);
+	}, []);
+	return (
+		<nav className="desk-settings-nav" aria-label="Settings sections">
+			{SETTINGS_SECTIONS.map(({ id, label }) => (
+				<a
+					key={id}
+					href={`#${id}`}
+					aria-current={current === id ? 'true' : undefined}
+				>
+					{label}
+				</a>
+			))}
+		</nav>
 	);
 }
 
@@ -2517,9 +2701,11 @@ function SettingsPanel({
 	setReviewTags,
 	offerCleanup,
 	setOfferCleanup,
+	accounts,
 	onSetupChanged,
 }: {
 	browserModes: string[];
+	accounts: AccountsState;
 	onSetupChanged: () => void;
 	format: Format;
 	setFormat: (value: Format) => void;
@@ -2602,181 +2788,188 @@ function SettingsPanel({
 	};
 
 	return (
-		<section ref={panel} className="desk-panel desk-settings">
-			<PanelHeader title="Settings" />
+		<div className="desk-settings-layout">
+			<SettingsNav />
+			<section ref={panel} className="desk-panel desk-settings">
+				<PanelHeader title="Settings" />
 
-			<div className="desk-card desk-settings-card">
-				<form
-					className="desk-setting"
-					onSubmit={(event) => event.preventDefault()}
-				>
-					<h2 className="desk-subtitle">Library folder</h2>
-					<p className="desk-hint">
-						Downloads are saved here. The command line uses this folder too.
-					</p>
-					<div className="desk-inline-form">
-						<label className="visually-hidden" htmlFor="library-dir">
-							Library folder
-						</label>
-						<input
-							id="library-dir"
-							type="text"
-							className="desk-input"
-							spellCheck={false}
-							value={libraryDir}
-							onChange={(event) => setLibraryDir(event.target.value)}
-						/>
-						<SubmitButton
-							doneLabel="Saved"
-							disabled={!libraryDir.trim() || libraryDir === savedDir}
-							onRun={save}
-						>
-							Save
-						</SubmitButton>
-						<button
-							type="button"
-							className="btn-secondary btn-small"
-							onClick={() => void revealInFolder(null)}
-						>
-							Open
-						</button>
-					</div>
-				</form>
-			</div>
-
-			<div className="desk-card desk-settings-card">
-				<section className="desk-setting">
-					<h2 className="desk-subtitle" id="queue-format-title">
-						Format
-					</h2>
-					<p className="desk-hint">
-						For everything in Downloads. Search keeps its own choice.
-					</p>
-					<RubberDock
-						label="Queue format"
-						options={FORMATS.map((f) => ({ value: f.value, label: f.label }))}
-						value={format}
-						onChange={setFormat}
-						itemWidth={92}
-					/>
-				</section>
-
-				<section className="desk-setting">
-					<h2 className="desk-subtitle">MP3 and AAC bitrate</h2>
-					<p className="desk-hint">
-						For lossless sources converted to MP3 or M4A. Lossy sources keep
-						their own bitrate, up to this one.
-					</p>
-					{bitrate !== null && (
-						<JellySlider
-							label="MP3 and AAC bitrate"
-							value={bitrate}
-							min={64}
-							max={320}
-							step={32}
-							majors={[64, 128, 192, 256, 320]}
-							onChange={(kbps) => void saveBitrate(kbps)}
-						/>
-					)}
-				</section>
-			</div>
-
-			<div className="desk-card desk-settings-card">
-				{browserModes.length > 1 && (
-					<section className="desk-setting">
-						<h2 className="desk-subtitle">Browser while downloading</h2>
+				<div className="desk-card desk-settings-card" id="library">
+					<form
+						className="desk-setting"
+						onSubmit={(event) => event.preventDefault()}
+					>
+						<h2 className="desk-subtitle">Library folder</h2>
 						<p className="desk-hint">
-							Hidden (headless) runs gates in the background. Visible opens the
-							browser so you can watch a gate and step in; some gates only work
-							this way. A download that fails hidden can be tried again visible.
+							Downloads are saved here. The command line uses this folder too.
 						</p>
-						<SegmentedControl
-							label="Browser while downloading"
-							value={browserMode}
-							onChange={setBrowserMode}
-							options={browserModes.map((mode) => ({
-								value: mode,
-								label: BROWSER_MODE_LABELS[mode] ?? mode,
-							}))}
+						<div className="desk-inline-form">
+							<label className="visually-hidden" htmlFor="library-dir">
+								Library folder
+							</label>
+							<input
+								id="library-dir"
+								type="text"
+								className="desk-input"
+								spellCheck={false}
+								value={libraryDir}
+								onChange={(event) => setLibraryDir(event.target.value)}
+							/>
+							<SubmitButton
+								doneLabel="Saved"
+								disabled={!libraryDir.trim() || libraryDir === savedDir}
+								onRun={save}
+							>
+								Save
+							</SubmitButton>
+							<button
+								type="button"
+								className="btn-secondary btn-small"
+								onClick={() => void revealInFolder(null)}
+							>
+								Open
+							</button>
+						</div>
+					</form>
+					<section className="desk-setting">
+						<h2 className="desk-subtitle" id="queue-format-title">
+							Format
+						</h2>
+						<p className="desk-hint">
+							For everything in Downloads. Search keeps its own choice.
+						</p>
+						<RubberDock
+							label="Queue format"
+							options={FORMATS.map((f) => ({ value: f.value, label: f.label }))}
+							value={format}
+							onChange={setFormat}
+							itemWidth={92}
 						/>
 					</section>
-				)}
 
-				<section className="desk-setting desk-switch-row">
-					<div className="desk-switch-text">
-						<label className="desk-subtitle" htmlFor="review-tags">
-							Check tags before saving
-						</label>
+					<section className="desk-setting">
+						<h2 className="desk-subtitle desk-setting-value">
+							MP3 and AAC bitrate
+							{bitrate !== null && <span>{bitrate} kbps</span>}
+						</h2>
 						<p className="desk-hint">
-							Each download waits in Downloads so you can fix its title, artist,
-							album and genre. Promo text like [FREE DL] is cleaned up first.
+							For lossless sources converted to MP3 or M4A. Lossy sources keep
+							their own bitrate, up to this one.
 						</p>
-					</div>
-					<ToggleSwitch
-						id="review-tags"
-						checked={reviewTags}
-						onChange={setReviewTags}
-					/>
-				</section>
+						{bitrate !== null && (
+							<JellySlider
+								label="MP3 and AAC bitrate"
+								value={bitrate}
+								min={64}
+								max={320}
+								step={32}
+								majors={[64, 128, 192, 256, 320]}
+								onChange={(kbps) => void saveBitrate(kbps)}
+							/>
+						)}
+					</section>
+				</div>
 
-				{keepHistory !== null && (
+				<div className="desk-card desk-settings-card" id="downloading">
+					{browserModes.length > 1 && (
+						<section className="desk-setting">
+							<h2 className="desk-subtitle">Browser while downloading</h2>
+							<p className="desk-hint">
+								Hidden (headless) runs gates in the background. Visible opens
+								the browser so you can watch a gate and step in; some gates only
+								work this way. A download that fails hidden can be tried again
+								visible.
+							</p>
+							<SegmentedControl
+								label="Browser while downloading"
+								value={browserMode}
+								onChange={setBrowserMode}
+								options={browserModes.map((mode) => ({
+									value: mode,
+									label: BROWSER_MODE_LABELS[mode] ?? mode,
+								}))}
+							/>
+						</section>
+					)}
+
 					<section className="desk-setting desk-switch-row">
 						<div className="desk-switch-text">
-							<label className="desk-subtitle" htmlFor="keep-history">
-								Keep download history
+							<label className="desk-subtitle" htmlFor="review-tags">
+								Check tags before saving
 							</label>
 							<p className="desk-hint">
-								Lists every finished download in History. Off stops adding new
-								ones and keeps what is there.
+								Each download waits in Downloads so you can fix its title,
+								artist, album and genre. Promo text like [FREE DL] is cleaned up
+								first.
 							</p>
 						</div>
 						<ToggleSwitch
-							id="keep-history"
-							checked={keepHistory}
-							onChange={(on) => void saveKeepHistory(on)}
+							id="review-tags"
+							checked={reviewTags}
+							onChange={setReviewTags}
 						/>
 					</section>
-				)}
-			</div>
 
-			<div className="desk-card desk-settings-card">
-				<Accounts />
-				<section className="desk-setting desk-switch-row">
-					<div className="desk-switch-text">
-						<label className="desk-subtitle" htmlFor="offer-cleanup">
-							Offer to clean up each track
-						</label>
-						<p className="desk-hint">
-							When a download finishes, the island asks whether to undo the
-							follow, like, repost and comment its gate made.
-						</p>
-					</div>
-					<ToggleSwitch
-						id="offer-cleanup"
-						checked={offerCleanup}
-						onChange={setOfferCleanup}
-					/>
-				</section>
-				<section className="desk-setting desk-switch-row">
-					<div className="desk-switch-text">
-						<h2 className="desk-subtitle">Clean up SoundCloud</h2>
-						<p className="desk-hint">{CLEANUP_SOUNDCLOUD_DESCRIPTION}</p>
-					</div>
-					<HoldButton
-						icon={<BrushCleaning className="hold-ic" aria-hidden="true" />}
-						doneLabel="Cleanup started"
-						onConfirm={() => void cleanUpSoundcloudAccount()}
-					>
-						Hold to clean up
-					</HoldButton>
-				</section>
-			</div>
+					{keepHistory !== null && (
+						<section className="desk-setting desk-switch-row">
+							<div className="desk-switch-text">
+								<label className="desk-subtitle" htmlFor="keep-history">
+									Keep download history
+								</label>
+								<p className="desk-hint">
+									Lists every finished download in History. Off stops adding new
+									ones and keeps what is there.
+								</p>
+							</div>
+							<ToggleSwitch
+								id="keep-history"
+								checked={keepHistory}
+								onChange={(on) => void saveKeepHistory(on)}
+							/>
+						</section>
+					)}
+				</div>
 
-			<GateDetails onSaved={onSetupChanged} />
+				<div className="desk-card desk-settings-card" id="accounts">
+					<Accounts accounts={accounts} />
+					<section className="desk-setting desk-switch-row">
+						<div className="desk-switch-text">
+							<label className="desk-subtitle" htmlFor="offer-cleanup">
+								Offer to clean up each track
+							</label>
+							<p className="desk-hint">
+								When a download finishes, the island asks whether to undo the
+								follow, like, repost and comment its gate made.
+							</p>
+						</div>
+						<ToggleSwitch
+							id="offer-cleanup"
+							checked={offerCleanup}
+							onChange={setOfferCleanup}
+						/>
+					</section>
+					<section className="desk-setting desk-switch-row">
+						<div className="desk-switch-text">
+							<h2 className="desk-subtitle">Clean up SoundCloud</h2>
+							<p className="desk-hint">{CLEANUP_SOUNDCLOUD_DESCRIPTION}</p>
+						</div>
+						<HoldButton
+							icon={<BrushCleaning className="hold-ic" aria-hidden="true" />}
+							doneLabel="Cleanup started"
+							onConfirm={() => void cleanUpSoundcloudAccount()}
+						>
+							Hold to clean up
+						</HoldButton>
+					</section>
+				</div>
 
-			<div className="desk-card desk-settings-card">
-				<Updates />
-			</div>
-		</section>
+				<div id="gate-details">
+					<GateDetails onSaved={onSetupChanged} />
+				</div>
+
+				<div className="desk-card desk-settings-card" id="app-updates">
+					<Updates />
+				</div>
+			</section>
+		</div>
 	);
 }

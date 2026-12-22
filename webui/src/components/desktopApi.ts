@@ -78,6 +78,31 @@ export function isQueueItemBusy(stage: QueueStage): boolean {
 	return queueGroup(stage) === 'active';
 }
 
+/** True while an item only waits for its turn. */
+export function isWaitingToStart(stage: QueueStage): boolean {
+	return stage === 'queued' || stage === 'pending';
+}
+
+/**
+ * The list as Downloads shows it: what needs you, what is running, what waits
+ * (next in line first), then what is done. The newest leads within the rest.
+ */
+export function sortQueue(items: readonly QueueItem[]): QueueItem[] {
+	const rank = ({ stage }: QueueItem) => {
+		if (isWaitingToStart(stage)) return 2;
+		const group = queueGroup(stage);
+		return group === 'active' ? 1 : group === 'done' ? 3 : 0;
+	};
+	return items
+		.map((item, index) => ({ item, index, rank: rank(item) }))
+		.sort(
+			(a, b) =>
+				a.rank - b.rank ||
+				(a.rank === 2 ? a.index - b.index : b.index - a.index),
+		)
+		.map(({ item }) => item);
+}
+
 /** SoundCloud links from pasted text, one per line or separated by spaces; duplicates dropped. */
 export function parseLinks(text: string): string[] {
 	const seen = new Set<string>();
@@ -124,26 +149,43 @@ export function formatTrackDuration(ms: number): string {
 		: `${minutes}:${seconds}`;
 }
 
-/** "Today 14:05", "Yesterday 09:12" or "3 Dec 2026". */
-export function formatFinishedAt(iso: string, now = new Date()): string {
-	const date = new Date(iso);
-	if (Number.isNaN(date.getTime())) return '';
-	const time = date.toLocaleTimeString(undefined, {
-		hour: '2-digit',
-		minute: '2-digit',
-	});
-	const startOfToday = new Date(now);
-	startOfToday.setHours(0, 0, 0, 0);
-	const dayMs = 24 * 60 * 60 * 1000;
-	if (date >= startOfToday) return `Today ${time}`;
-	if (date.getTime() >= startOfToday.getTime() - dayMs) {
-		return `Yesterday ${time}`;
-	}
+/** "Today", "Yesterday" or "3 Dec 2026", as a heading over a day's downloads. */
+export function formatDay(date: Date, now = new Date()): string {
+	const midnight = (daysAgo: number) =>
+		new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+	if (date >= midnight(0)) return 'Today';
+	if (date >= midnight(1)) return 'Yesterday';
 	return date.toLocaleDateString(undefined, {
 		day: 'numeric',
 		month: 'short',
 		year: 'numeric',
 	});
+}
+
+/** The time of day a download finished, or nothing for a broken date. */
+export function formatTime(iso: string): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return '';
+	return date.toLocaleTimeString(undefined, {
+		hour: '2-digit',
+		minute: '2-digit',
+	});
+}
+
+/** History split into days, in the order the entries come. */
+export function groupByDay(
+	entries: readonly HistoryEntry[],
+	now = new Date(),
+): { day: string; entries: HistoryEntry[] }[] {
+	const days: { day: string; entries: HistoryEntry[] }[] = [];
+	for (const entry of entries) {
+		const date = new Date(entry.finishedAt);
+		const day = Number.isNaN(date.getTime()) ? 'Earlier' : formatDay(date, now);
+		const last = days.at(-1);
+		if (last?.day === day) last.entries.push(entry);
+		else days.push({ day, entries: [entry] });
+	}
+	return days;
 }
 
 /** Text search over history titles, artists and links. */
@@ -161,6 +203,35 @@ export function filterHistory(
 					(field) => field?.toLowerCase().includes(needle),
 				)),
 	);
+}
+
+/** The code the server sends when a download needs a SoundCloud sign-in. */
+const LOGIN_REQUIRED_CODE = 'SOUNDCLOUD_LOGIN_REQUIRED';
+
+/** A refused API call, with the server's error code when it sent one. */
+export class ApiError extends Error {
+	readonly code: string | null;
+	constructor(message: string, code: string | null) {
+		super(message);
+		this.name = 'ApiError';
+		this.code = code;
+	}
+}
+
+export async function apiError(response: Response): Promise<ApiError> {
+	const body = (await response
+		.clone()
+		.json()
+		.catch(() => null)) as { code?: unknown } | null;
+	return new ApiError(
+		await responseError(response),
+		typeof body?.code === 'string' ? body.code : null,
+	);
+}
+
+/** True when a call was refused because nobody is signed in to SoundCloud. */
+export function isLoginRequired(error: unknown): boolean {
+	return error instanceof ApiError && error.code === LOGIN_REQUIRED_CODE;
 }
 
 /** Error text from an API response body. */
@@ -203,6 +274,11 @@ export function loginView(state: SoundcloudLogin | SpotifyLogin): {
 	if (state === 'missing')
 		return { label: 'Not signed in', group: 'needs-you', action: 'Sign in' };
 	return { label: 'Signed out', group: 'failed', action: 'Sign in again' };
+}
+
+/** True when the server refuses downloads until someone signs in. */
+export function isSignedOut(state: SoundcloudLogin | undefined): boolean {
+	return state === 'missing' || state === 'invalid';
 }
 
 /** What `/api/soundcloud/cleanup` and a track's cleanup answer. */
@@ -264,7 +340,7 @@ const RUNNING_LABELS: Record<string, string> = {
 	cancelling: 'Cancelling',
 };
 
-/** What a running download is doing, for the island. */
+/** What a running download is doing, for the island and its row. */
 export function runningLabel(stage: QueueStage): string {
 	return RUNNING_LABELS[stage] ?? 'Working';
 }

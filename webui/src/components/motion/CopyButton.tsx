@@ -15,6 +15,8 @@ type Props = {
 	copiedLabel?: string;
 	/** Read by screen readers, such as "Copy the SoundCloud link". */
 	ariaLabel?: string;
+	/** Only the icon, with the label as its tooltip. */
+	iconOnly?: boolean;
 };
 
 export function CopyButton({
@@ -22,6 +24,7 @@ export function CopyButton({
 	label = 'Copy',
 	copiedLabel = 'Copied',
 	ariaLabel,
+	iconOnly = false,
 }: Props) {
 	const roll = useRef<HTMLSpanElement>(null);
 	const words = useRef<HTMLSpanElement>(null);
@@ -92,6 +95,8 @@ export function CopyButton({
 		<button
 			type="button"
 			className="copy"
+			data-icon-only={iconOnly || undefined}
+			title={iconOnly ? label : undefined}
 			aria-label={copied ? copiedLabel : (ariaLabel ?? label)}
 			onClick={() => void copy()}
 		>

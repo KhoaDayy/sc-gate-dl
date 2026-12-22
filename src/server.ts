@@ -57,6 +57,11 @@ import {
 import { JobQueue } from './jobQueue';
 import { jobStore } from './jobStore';
 import { libraryDirFromEnv, moveIntoLibrary } from './libraryDestination';
+import {
+	createLoginGate,
+	LOGIN_REQUIRED_CODE,
+	loginRequiredMessage,
+} from './loginGate';
 import { MypresskitDownloader } from './mypresskit';
 import { PumpyoursoundDownloader } from './pumpyoursound';
 import { createReleaseChecker } from './releaseCheck';
@@ -71,7 +76,7 @@ import {
 	isAllowedCorsOrigin,
 	isForbiddenCrossOriginRequest,
 } from './serverCors';
-import { SoundcloudClient } from './soundcloud';
+import { hasSoundcloudLogin, SoundcloudClient } from './soundcloud';
 import { checkCreatorDownload } from './soundcloudDownload';
 import {
 	FIREFOX_MISSING_WARNING,
@@ -191,6 +196,11 @@ function soundcloud(): SoundcloudClient {
 	}
 	return soundcloudClientCache;
 }
+/** Downloads only run while the SoundCloud account is signed in. */
+const loginGate = createLoginGate({
+	hasLogin: hasSoundcloudLogin,
+	checkLogin: checkSoundcloudLogin,
+});
 const audioProcessor = new AudioProcessor(
 	ffmpegBin,
 	ffprobeBin,
@@ -613,6 +623,10 @@ async function runDownloadProcess(jobId: string): Promise<void> {
 
 	try {
 		throwIfCancelled();
+		// The login can stop working while a download waits in the queue.
+		const login = await loginGate.blocked();
+		throwIfCancelled();
+		if (login) throw new Error(loginRequiredMessage(login, DESKTOP));
 		jobStore.updateProgress(
 			jobId,
 			'handling_gates',
@@ -1014,6 +1028,20 @@ async function readJsonObject(
 	);
 }
 
+/** A 401 when nobody is signed in to SoundCloud, else null. */
+async function refuseSignedOut(): Promise<Response | null> {
+	const login = await loginGate.blocked();
+	return login
+		? jsonResponse(
+				{
+					error: loginRequiredMessage(login, DESKTOP),
+					code: LOGIN_REQUIRED_CODE,
+				},
+				{ status: 401 },
+			)
+		: null;
+}
+
 type RouteHandler = (req: Request) => Response | Promise<Response>;
 
 function wrapRouteHandler(handler: RouteHandler): RouteHandler {
@@ -1296,6 +1324,8 @@ const server = Bun.serve({
 						{ status: 400 },
 					);
 				}
+				const refused = await refuseSignedOut();
+				if (refused) return refused;
 				try {
 					const url = await resolveSoundcloudUrl(requested);
 					if (!isSoundcloudPlaylistUrl(url)) {
@@ -1557,7 +1587,7 @@ const server = Bun.serve({
 				// While a sign-in is open the app polls; keep SoundCloud out of it.
 				if (!signingIn || !loginStates) {
 					const [soundcloud, spotify] = await Promise.all([
-						checkSoundcloudLogin(),
+						loginGate.check(),
 						checkSpotifyCookies(),
 					]);
 					loginStates = { soundcloud, spotify };
@@ -1599,6 +1629,7 @@ const server = Bun.serve({
 						const ok = done.includes(provider);
 						if (ok && provider === 'soundcloud') {
 							soundcloudClientCache = null;
+							loginGate.reset();
 						}
 						const failed = lines.findLast((line) =>
 							/ login failed: /.test(line),
@@ -1744,6 +1775,10 @@ const server = Bun.serve({
 					if (typeof options === 'string') {
 						return jsonResponse({ error: options }, { status: 400 });
 					}
+
+					// Before the job exists, so nothing is left behind in the queue.
+					const refused = await refuseSignedOut();
+					if (refused) return refused;
 
 					let soundcloudUrl: string;
 					try {
@@ -1956,6 +1991,9 @@ const server = Bun.serve({
 							{ status: 400 },
 						);
 					}
+
+					const refused = await refuseSignedOut();
+					if (refused) return refused;
 
 					jobStore.clearCancelled(jobId);
 					cancelledDownloadCleanups.delete(jobId);

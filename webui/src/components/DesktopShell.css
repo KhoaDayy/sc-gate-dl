@@ -118,6 +118,10 @@
 	text-align: center;
 }
 
+.desk-empty > .btn-small {
+	margin-top: 16px;
+}
+
 /* "1 needs you · 2 running · 3 done" */
 .desk-summary {
 	display: flex;
@@ -259,6 +263,18 @@ ol.desk-card.desk-list {
 	border-radius: var(--radius-xs);
 }
 
+/* No cover: a note on the same tile, so it does not look unloaded. */
+.desk-art-empty {
+	display: grid;
+	place-items: center;
+	color: color-mix(in srgb, var(--type-soft) 60%, transparent);
+}
+
+.desk-art-empty .lucide {
+	width: 42%;
+	height: 42%;
+}
+
 .desk-row-main {
 	display: flex;
 	flex: 1;
@@ -285,8 +301,8 @@ ol.desk-card.desk-list {
 .desk-row-sub {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 4px 12px;
+	align-items: center;
+	gap: 4px 10px;
 	font-size: 0.875rem;
 	color: var(--type-soft);
 }
@@ -344,11 +360,20 @@ ol.desk-card.desk-list {
 	background: var(--error-soft);
 }
 
+.desk-status[data-group="idle"] {
+	color: var(--type-soft);
+}
+
 .desk-row-actions {
 	display: flex;
 	flex: none;
 	align-items: center;
 	gap: 4px;
+}
+
+.desk-row-actions .btn-icon {
+	width: 36px;
+	height: 36px;
 }
 
 .desk-row-actions .btn-icon > .lucide {
@@ -370,17 +395,43 @@ ol.desk-card.desk-list {
 	text-align: right;
 }
 
-/* History rows line up in columns: the time and the second action keep
-   one width, so "Yesterday 10:32 AM" or "Try again" do not shift the
-   buttons next to them. */
-.desk-history-list .desk-duration {
-	width: 19ch;
-	text-align: right;
+/* History: one card a day. The action keeps one width, so "Try again" does
+   not shift the buttons next to it. */
+.desk-day {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
-.desk-history-list .desk-row-actions > .btn-text {
-	justify-content: center;
-	width: 128px;
+.desk-day + .desk-day {
+	margin-top: 8px;
+}
+
+.desk-day-title {
+	padding-left: 4px;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--type-soft);
+}
+
+.desk-day .desk-row-sub {
+	flex-wrap: nowrap;
+	white-space: nowrap;
+}
+
+.desk-day .desk-row-sub > * {
+	flex: none;
+}
+
+.desk-day .desk-row-sub > .desk-row-detail {
+	flex: 0 1 auto;
+}
+
+.desk-row-action {
+	justify-content: flex-start;
+	width: 144px;
+	gap: 8px;
+	white-space: nowrap;
 }
 
 .desk-meter {
@@ -441,9 +492,71 @@ ol.desk-card.desk-list {
 	min-width: 0;
 }
 
-/* Settings */
-.desk-settings {
-	max-width: 680px;
+/* Settings: the cards, and beside them, where there is room, their index. */
+.desk-settings-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 680px);
+	justify-content: center;
+	width: 100%;
+}
+
+.desk-settings [id] {
+	scroll-margin-top: 88px;
+}
+
+.desk-settings-nav {
+	display: none;
+}
+
+@media (width >= 1100px) {
+	.desk-settings-layout {
+		grid-template-columns: 136px minmax(0, 680px);
+		gap: 32px;
+	}
+
+	.desk-settings-nav {
+		position: sticky;
+		top: 156px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		align-self: start;
+		margin-top: 60px;
+	}
+}
+
+.desk-settings-nav a {
+	padding: 8px 12px;
+	font-size: 0.875rem;
+	color: var(--type-soft);
+	text-decoration: none;
+	border-radius: var(--radius);
+	transition: background-color var(--transition-fast);
+}
+
+.desk-settings-nav a:hover {
+	color: var(--type);
+	background: var(--surface-raised);
+}
+
+.desk-settings-nav a[aria-current] {
+	font-weight: 500;
+	color: var(--type);
+	background: var(--surface-raised);
+}
+
+.desk-setting-value {
+	display: flex;
+	gap: 12px;
+	align-items: baseline;
+	justify-content: space-between;
+	align-self: stretch;
+}
+
+.desk-setting-value > span {
+	font-size: 0.9375rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--type-soft);
 }
 
 .desk-settings-card {
@@ -587,6 +700,7 @@ ol.desk-card.desk-list {
 }
 
 .dl-row-head {
+	--row-art: 48px;
 	display: grid;
 	grid-template-columns: var(--row-art) 1fr auto;
 	align-items: center;
@@ -608,7 +722,6 @@ ol.desk-card.desk-list {
 }
 
 .dl-row-head .desk-art {
-	--row-art: 48px;
 	border-radius: var(--radius);
 }
 
@@ -637,6 +750,7 @@ ol.desk-card.desk-list {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	/* Under the title: the cover and its gaps. */
 	padding: 0 16px 16px 74px;
 }
 
@@ -787,7 +901,7 @@ ol.desk-card.desk-list {
 	gap: 12px;
 	align-items: center;
 	justify-content: flex-end;
-	padding-top: 16px;
+	padding-block: 16px 20px;
 }
 
 .cfg-note {
@@ -885,4 +999,49 @@ ol.desk-card.desk-list {
 .desk-note-link,
 .desk-note-text-link {
 	color: var(--type);
+}
+
+/* A narrow window: stack the filters and keep only the icons in rows. */
+@media (width < 760px) {
+	.desk-filters {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.desk-filters .desk-input {
+		flex: none;
+	}
+
+	.desk-row-action {
+		justify-content: center;
+		width: 36px;
+		padding: 0;
+	}
+
+	.desk-row-action > span,
+	.desk-day .desk-row-detail {
+		display: none;
+	}
+
+	.desk-row-actions {
+		gap: 0;
+	}
+
+	.desk-playlist-head {
+		position: relative;
+	}
+
+	.desk-playlist-head > div:nth-child(2) {
+		padding-right: 44px;
+	}
+
+	.desk-playlist-head > .desk-header-actions {
+		width: 100%;
+	}
+
+	.desk-playlist-head .desk-header-actions > .btn-icon {
+		position: absolute;
+		top: 0;
+		right: 0;
+	}
 }
